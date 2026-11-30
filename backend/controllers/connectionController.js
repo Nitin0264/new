@@ -1,6 +1,7 @@
 
 import mongoose from "mongoose";
 import Connection from "../models/connection.js";
+import User from "../models/user.js";
 
 // Send a connection request
 export const sendConnectionRequest = async (req, res) => {
@@ -22,7 +23,18 @@ export const sendConnectionRequest = async (req, res) => {
       });
     }
 
-    // Check whether a request or connection already exists
+    const recipientExists = await User.exists({
+      _id: recipientId,
+      role: { $ne: "admin" },
+    });
+
+    if (!recipientExists) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
+
     const existingConnection = await Connection.findOne({
       $or: [
         { requester: requesterId, recipient: recipientId },
@@ -51,7 +63,7 @@ export const sendConnectionRequest = async (req, res) => {
         });
       }
 
-      // Allow the original requester to send the request again
+      // Allow the original requester to resend a rejected request
       if (
         existingConnection.requester.toString() ===
         requesterId.toString()
@@ -65,6 +77,18 @@ export const sendConnectionRequest = async (req, res) => {
           connection: existingConnection,
         });
       }
+
+      // Reuse the existing rejected request in the opposite direction
+      existingConnection.requester = requesterId;
+      existingConnection.recipient = recipientId;
+      existingConnection.status = "pending";
+      await existingConnection.save();
+
+      return res.status(200).json({
+        success: true,
+        message: "Connection request sent successfully.",
+        connection: existingConnection,
+      });
     }
 
     const connection = await Connection.create({
@@ -87,6 +111,75 @@ export const sendConnectionRequest = async (req, res) => {
   }
 };
 
+// Search CareerAI users
+export const searchUsers = async (req, res) => {
+  try {
+    const { q, page = 1, limit = 10 } = req.query;
+    const searchTerm = q?.trim();
+
+    if (!searchTerm || searchTerm.length < 2) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter at least 2 characters to search.",
+      });
+    }
+
+    const escapedSearch = searchTerm.replace(
+      /[.*+?^${}()|[\]\\]/g,
+      "\\$&"
+    );
+
+    const searchRegex = new RegExp(escapedSearch, "i");
+
+    const currentPage = Math.max(1, parseInt(page, 10) || 1);
+    const resultsPerPage = Math.min(
+      50,
+      Math.max(1, parseInt(limit, 10) || 10)
+    );
+
+    const filter = {
+      _id: { $ne: req.user._id },
+      role: { $ne: "admin" },
+      $or: [
+        { name: searchRegex },
+        { headline: searchRegex },
+        { location: searchRegex },
+        { skills: searchRegex },
+      ],
+    };
+
+    const [users, totalUsers] = await Promise.all([
+      User.find(filter)
+        .select("name profilePicture headline location skills role")
+        .sort({ name: 1 })
+        .skip((currentPage - 1) * resultsPerPage)
+        .limit(resultsPerPage)
+        .lean(),
+
+      User.countDocuments(filter),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      message: "Users fetched successfully.",
+      users,
+      pagination: {
+        currentPage,
+        resultsPerPage,
+        totalUsers,
+        totalPages: Math.ceil(totalUsers / resultsPerPage),
+      },
+    });
+  } catch (error) {
+    console.error("Search users error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to search users.",
+    });
+  }
+};
+
 // Get incoming connection requests
 export const getIncomingRequests = async (req, res) => {
   try {
@@ -96,7 +189,7 @@ export const getIncomingRequests = async (req, res) => {
     })
       .populate(
         "requester",
-        "name email profilePicture headline location role"
+        "name profilePicture headline location role"
       )
       .sort({ createdAt: -1 });
 
@@ -124,7 +217,7 @@ export const getOutgoingRequests = async (req, res) => {
     })
       .populate(
         "recipient",
-        "name email profilePicture headline location role"
+        "name profilePicture headline location role"
       )
       .sort({ createdAt: -1 });
 
@@ -210,11 +303,11 @@ export const getConnections = async (req, res) => {
     })
       .populate(
         "requester",
-        "name email profilePicture headline location role"
+        "name profilePicture headline location role"
       )
       .populate(
         "recipient",
-        "name email profilePicture headline location role"
+        "name profilePicture headline location role"
       )
       .sort({ updatedAt: -1 });
 
