@@ -11,8 +11,12 @@ import SavedJobs from './pages/SavedJobs'
 import Dashboard from './pages/Dashboard'
 import ResumeBuilder from './pages/ResumeBuilder'
 import ResumeEnhancer from './pages/ResumeEnhancer'
-import Profile from "./pages/Profile";
+import Profile from './pages/Profile'
 
+// Recruiter pages
+import RecruiterDashboard from './pages/RecruiterDashboard'
+import CreateJob from './pages/CreateJob'
+import ManageJobs from './pages/ManageJobs'
 
 function App() {
   return (
@@ -22,19 +26,34 @@ function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
 
+      {/* Job seeker */}
       <Route path="/dashboard" element={<Dashboard />} />
       <Route path="/profile-setup" element={<ProfileSetup />} />
+      <Route path="/profile" element={<Profile />} />
 
+      {/* Jobs */}
       <Route path="/jobs" element={<Jobs />} />
       <Route path="/jobs/:id" element={<JobDetails />} />
       <Route path="/saved-jobs" element={<SavedJobs />} />
 
+      {/* Resume */}
       <Route path="/resume-builder" element={<ResumeBuilder />} />
       <Route path="/resume-enhancer" element={<ResumeEnhancer />} />
-      <Route path="/profile" element={<Profile />} />
-    
+
+      {/* Recruiter */}
+      <Route
+        path="/recruiter-dashboard"
+        element={<RecruiterDashboard />}
+      />
+      <Route
+        path="/recruiter/jobs/create"
+        element={<CreateJob />}
+      />
+      <Route
+        path="/recruiter/jobs"
+        element={<ManageJobs />}
+      />
     </Routes>
-    
   )
 }
 
