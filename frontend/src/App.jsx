@@ -21,6 +21,7 @@ import RecruiterAnalytics from './pages/RecruiterAnalytics'
 import RecruiterSettings from './pages/RecruiterSettings'
 import MyApplications from './pages/MyApplications'
 import JobApplication from './pages/JobApplication'
+import ApplicationDetails from './pages/ApplicationDetails'
 
 function App() {
   return (
@@ -72,6 +73,10 @@ function App() {
       <Route
         path="/jobs/:id/apply"
         element={<JobApplication />}
+      />
+      <Route
+        path="/applications/:id"
+        element={<ApplicationDetails />}
       />
     </Routes>
   )
