@@ -17,6 +17,7 @@ import Profile from './pages/Profile'
 import RecruiterDashboard from './pages/RecruiterDashboard'
 import CreateJob from './pages/CreateJob'
 import ManageJobs from './pages/ManageJobs'
+import RecruiterAnalytics from './pages/RecruiterAnalytics'
 
 function App() {
   return (
@@ -53,6 +54,10 @@ function App() {
         path="/recruiter/jobs"
         element={<ManageJobs />}
       />
+      <Route
+  path="/recruiter/analytics"
+  element={<RecruiterAnalytics />}
+/>
     </Routes>
   )
 }
