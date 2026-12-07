@@ -19,6 +19,8 @@ import CreateJob from './pages/CreateJob'
 import ManageJobs from './pages/ManageJobs'
 import RecruiterAnalytics from './pages/RecruiterAnalytics'
 import RecruiterSettings from './pages/RecruiterSettings'
+import MyApplications from './pages/MyApplications'
+import JobApplication from './pages/JobApplication'
 
 function App() {
   return (
@@ -56,13 +58,21 @@ function App() {
         element={<ManageJobs />}
       />
       <Route
-  path="/recruiter/analytics"
-  element={<RecruiterAnalytics />}
-/>
-<Route
-  path="/recruiter/settings"
-  element={<RecruiterSettings />}
-/>
+        path="/recruiter/analytics"
+        element={<RecruiterAnalytics />}
+      />
+      <Route
+        path="/recruiter/settings"
+        element={<RecruiterSettings />}
+      />
+      <Route
+        path="/my-applications"
+        element={<MyApplications />}
+      />
+      <Route
+        path="/jobs/:id/apply"
+        element={<JobApplication />}
+      />
     </Routes>
   )
 }

@@ -39,7 +39,7 @@ function JobDetails() {
       } catch (err) {
         setError(
           err.response?.data?.message ||
-            "Unable to load job details. Please try again."
+          "Unable to load job details. Please try again."
         );
       } finally {
         setLoading(false);
@@ -291,13 +291,13 @@ function JobDetails() {
               </p>
             )}
 
-            <button
-              onClick={handleApply}
+            <Link
+              to={`/jobs/${job._id}/apply`}
               className="mt-7 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white transition hover:bg-indigo-700"
             >
               Apply for this job
               <ExternalLink size={17} />
-            </button>
+            </Link>
 
             <div className="mt-6 rounded-xl bg-indigo-50 p-4 text-sm leading-6 text-indigo-700">
               Review the job description and requirements carefully before
