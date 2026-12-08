@@ -95,7 +95,7 @@ function Dashboard() {
         if (isMounted) {
           setError(
             err.response?.data?.message ||
-              "Unable to load your profile. Please try again."
+            "Unable to load your profile. Please try again."
           );
         }
       } finally {
@@ -163,14 +163,14 @@ function Dashboard() {
           </div>
 
           <div className="flex items-center gap-3">
-
-            <button
-              type="button"
-              aria-label="Notifications"
-              className="rounded-xl border border-slate-200 p-2.5 text-slate-500 transition hover:bg-slate-50"
+            <Link
+              to="/notifications"
+              className="relative rounded-xl border border-slate-200 bg-white p-3 text-slate-600 transition hover:bg-slate-50"
+              title="Notifications"
             >
-              <Bell size={19} />
-            </button>
+              <Bell size={20} />
+              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500" />
+            </Link>
 
             <Link
               to="/profile"
