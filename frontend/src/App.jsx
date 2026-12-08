@@ -23,6 +23,8 @@ import MyApplications from './pages/MyApplications'
 import JobApplication from './pages/JobApplication'
 import ApplicationDetails from './pages/ApplicationDetails'
 import Notifications from './pages/Notifications'
+import CandidateDetails from './pages/CandidateDetails'
+import RecruiterInterviews from './pages/RecruiterInterviews'
 
 function App() {
   return (
@@ -80,6 +82,17 @@ function App() {
         element={<ApplicationDetails />}
       />
       <Route path="/notifications" element={<Notifications />} />
+
+      <Route
+        path="/recruiter/applications/:id"
+        element={<CandidateDetails />}
+      />
+
+<Route
+  path="/recruiter/interviews"
+  element={<RecruiterInterviews />}
+/>
+
     </Routes>
   )
 }
