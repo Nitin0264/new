@@ -3,9 +3,8 @@ import jwt from 'jsonwebtoken'
 import user from '../models/user.js'
 
 // Protect routes using JWT authentication
-const authMiddleware = async (req, res, next) => {
+const protect = async (req, res, next) => {
   try {
-    // Get token from Authorization header
     const authHeader = req.headers.authorization
 
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -25,10 +24,7 @@ const authMiddleware = async (req, res, next) => {
     }
 
     // Verify JWT token
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET
-    )
+    const decoded = jwt.verify(token, process.env.JWT_SECRET)
 
     // Find authenticated user
     const authenticatedUser = await user.findById(decoded.id)
@@ -40,11 +36,10 @@ const authMiddleware = async (req, res, next) => {
       })
     }
 
-    // Attach user information to request
+    // Attach authenticated user to request
     req.user = authenticatedUser
 
     next()
-
   } catch (error) {
     console.error('Authentication middleware error:', error.message)
 
@@ -55,5 +50,29 @@ const authMiddleware = async (req, res, next) => {
   }
 }
 
-export default authMiddleware
+// Restrict routes based on user roles
+const authorizeRoles = (...roles) => {
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({
+        success: false,
+        message: 'Authentication required.',
+      })
+    }
 
+    if (!roles.includes(req.user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: 'You are not authorized to perform this action.',
+      })
+    }
+
+    next()
+  }
+}
+
+// Named exports
+export { protect, authorizeRoles }
+
+// Default export
+export default protect
