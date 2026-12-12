@@ -22,36 +22,7 @@ import {
 
 import api from "../api/axios";
 
-// Temporary demo recommendations.
-// We will connect these to the real Jobs API in the Jobs section.
-const recommendedJobs = [
-  {
-    id: 1,
-    title: "MERN Stack Developer",
-    company: "TechNova Solutions",
-    location: "Remote",
-    salary: "₹4–7 LPA",
-    skills: ["React", "Node.js", "MongoDB"],
-  },
-  {
-    id: 2,
-    title: "Frontend React Developer",
-    company: "PixelCraft Technologies",
-    location: "Bengaluru",
-    salary: "₹3–5 LPA",
-    skills: ["React", "JavaScript", "Tailwind"],
-  },
-  {
-    id: 3,
-    title: "Full Stack Developer",
-    company: "CloudBridge",
-    location: "Remote",
-    salary: "₹5–8 LPA",
-    skills: ["React", "Express", "MongoDB"],
-  },
-];
-
-// Profile completion based on the backend's core requirements.
+// Calculate profile completion
 const calculateProfileCompletion = (profile) => {
   if (!profile) return 0;
 
@@ -76,6 +47,11 @@ function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [jobs, setJobs] = useState([]);
+  const [jobsLoading, setJobsLoading] = useState(true);
+  const [jobsError, setJobsError] = useState("");
+
+  // Fetch user profile
   useEffect(() => {
     let isMounted = true;
 
@@ -95,7 +71,7 @@ function Dashboard() {
         if (isMounted) {
           setError(
             err.response?.data?.message ||
-            "Unable to load your profile. Please try again."
+              "Unable to load your profile. Please try again."
           );
         }
       } finally {
@@ -112,13 +88,49 @@ function Dashboard() {
     };
   }, []);
 
+  // Fetch latest active jobs from MongoDB
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchRecommendedJobs = async () => {
+      try {
+        setJobsLoading(true);
+        setJobsError("");
+
+        const { data } = await api.get("/jobs?limit=3");
+
+        if (isMounted && data.success) {
+          setJobs(data.jobs || []);
+        }
+      } catch (err) {
+        console.error("Dashboard jobs error:", err);
+
+        if (isMounted) {
+          setJobsError(
+            err.response?.data?.message ||
+              "Unable to load job opportunities."
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setJobsLoading(false);
+        }
+      }
+    };
+
+    fetchRecommendedJobs();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   const profileCompletion = calculateProfileCompletion(profile);
 
   const firstName =
     profile?.name?.trim()?.split(/\s+/)[0] || "there";
 
   const hasCompletedProfile = profile?.profileCompleted;
-
   const education = profile?.education?.[0];
 
   return (
@@ -189,7 +201,6 @@ function Dashboard() {
                 </span>
               )}
             </Link>
-
           </div>
         </div>
       </nav>
@@ -236,7 +247,7 @@ function Dashboard() {
           </Link>
         </section>
 
-        {/* Dashboard Stats */}
+        {/* Dashboard Statistics */}
         <section className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
           {/* Profile Completion */}
@@ -269,21 +280,21 @@ function Dashboard() {
             </Link>
           </div>
 
-          {/* Recommended Jobs */}
+          {/* Available Jobs */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
             <div className="flex items-center justify-between">
               <span className="text-sm text-slate-500">
-                Sample recommendations
+                Available jobs
               </span>
               <BriefcaseBusiness className="text-blue-600" size={21} />
             </div>
 
             <p className="mt-3 text-3xl font-black">
-              {recommendedJobs.length.toString().padStart(2, "0")}
+              {jobsLoading ? "..." : jobs.length.toString().padStart(2, "0")}
             </p>
 
             <p className="mt-2 text-xs text-slate-500">
-              Demo jobs displayed below
+              Latest active opportunities
             </p>
           </div>
 
@@ -317,7 +328,6 @@ function Dashboard() {
               Application tracking coming next
             </p>
           </div>
-
         </section>
 
         {/* Profile Completion Banner */}
@@ -444,7 +454,6 @@ function Dashboard() {
                   </p>
                 </div>
               </div>
-
             </div>
 
             {profile.skills?.length > 0 && (
@@ -463,11 +472,10 @@ function Dashboard() {
                 </div>
               </div>
             )}
-
           </section>
         )}
 
-        {/* Loading Profile Overview */}
+        {/* Loading Profile */}
         {loading && (
           <div className="mb-8 flex items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white p-10 text-sm text-slate-500">
             <LoaderCircle size={19} className="animate-spin" />
@@ -478,16 +486,16 @@ function Dashboard() {
         {/* Main Dashboard Content */}
         <div className="grid items-start gap-7 lg:grid-cols-[1fr_330px]">
 
-          {/* Recommended Jobs */}
+          {/* Real Job Opportunities */}
           <section>
 
             <div className="mb-5 flex items-center justify-between gap-3">
               <div>
                 <h2 className="text-xl font-bold">
-                  Recommended opportunities
+                  Latest opportunities
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  Sample opportunities to preview the dashboard.
+                  Explore recently posted jobs.
                 </p>
               </div>
 
@@ -499,67 +507,119 @@ function Dashboard() {
               </Link>
             </div>
 
-            <div className="grid gap-4">
-              {recommendedJobs.map((job) => (
-                <article
-                  key={job.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md"
+            {jobsLoading ? (
+              <div className="flex items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white p-10 text-sm text-slate-500">
+                <LoaderCircle size={19} className="animate-spin" />
+                Loading job opportunities...
+              </div>
+            ) : jobsError ? (
+              <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
+                {jobsError}
+              </div>
+            ) : jobs.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
+                <BriefcaseBusiness
+                  size={32}
+                  className="mx-auto text-slate-400"
+                />
+
+                <h3 className="mt-3 font-bold">
+                  No active jobs available
+                </h3>
+
+                <p className="mt-2 text-sm text-slate-500">
+                  New opportunities will appear here when recruiters publish jobs.
+                </p>
+
+                <Link
+                  to="/jobs"
+                  className="mt-4 inline-block text-sm font-semibold text-indigo-600"
                 >
-                  <div className="flex flex-col justify-between gap-4 sm:flex-row">
+                  Explore jobs →
+                </Link>
+              </div>
+            ) : (
+              <div className="grid gap-4">
+                {jobs.map((job) => (
+                  <article
+                    key={job._id}
+                    className="rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md"
+                  >
+                    <div className="flex flex-col justify-between gap-4 sm:flex-row">
 
-                    <div>
-                      <h3 className="font-bold">{job.title}</h3>
+                      <div className="flex items-start gap-3">
+                        {job.companyLogo ? (
+                          <img
+                            src={job.companyLogo}
+                            alt={job.company}
+                            className="h-12 w-12 shrink-0 rounded-xl border border-slate-100 object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                            <BriefcaseBusiness size={22} />
+                          </div>
+                        )}
 
-                      <p className="mt-1 text-sm text-slate-500">
-                        {job.company}
-                      </p>
+                        <div>
+                          <h3 className="font-bold">
+                            {job.title}
+                          </h3>
 
-                      <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500">
+                          <p className="mt-1 text-sm text-slate-500">
+                            {job.company}
+                          </p>
 
-                        <span className="flex items-center gap-1">
-                          <MapPin size={14} />
-                          {job.location}
+                          <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500">
+                            <span className="flex items-center gap-1">
+                              <MapPin size={14} />
+                              {job.location}
+                            </span>
+
+                            <span className="flex items-center gap-1">
+                              <BriefcaseBusiness size={14} />
+                              {job.workMode || "Not specified"}
+                            </span>
+
+                            <span>
+                              {job.salary || "Salary not disclosed"}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-start">
+                        <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700">
+                          Active
                         </span>
-
-                        <span className="flex items-center gap-1">
-                          <BriefcaseBusiness size={14} />
-                          {job.salary}
-                        </span>
-
                       </div>
                     </div>
 
-                    <div className="flex items-start sm:flex-col sm:items-end">
-                      <span className="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700">
-                        Demo listing
-                      </span>
-                    </div>
+                    {job.skills?.length > 0 && (
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        {job.skills.map((skill, index) => (
+                          <span
+                            key={`${skill}-${index}`}
+                            className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs text-slate-600"
+                          >
+                            {skill}
+                          </span>
+                        ))}
+                      </div>
+                    )}
 
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {job.skills.map((skill) => (
-                      <span
-                        key={skill}
-                        className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs text-slate-600"
+                    <div className="mt-4 border-t border-slate-100 pt-4">
+                      <Link
+                        to={`/jobs/${job._id}`}
+                        className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-600 hover:text-indigo-700"
                       >
-                        {skill}
-                      </span>
-                    ))}
-                  </div>
-
-                  <div className="mt-4 border-t border-slate-100 pt-4">
-                    <Link
-                      to={`/jobs/${job.id}`}
-                      className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-600 hover:text-indigo-700"
-                    >
-                      View opportunity <ArrowUpRight size={16} />
-                    </Link>
-                  </div>
-                </article>
-              ))}
-            </div>
-
+                        View opportunity
+                        <ArrowUpRight size={16} />
+                      </Link>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
           </section>
 
           {/* Right Sidebar */}
@@ -618,7 +678,6 @@ function Dashboard() {
                   </span>
                   <ArrowUpRight size={16} className="text-slate-400" />
                 </Link>
-
               </div>
             </section>
 
@@ -685,7 +744,6 @@ function Dashboard() {
                     </Link>
                   </div>
                 </div>
-
               </div>
             </section>
 
@@ -706,15 +764,12 @@ function Dashboard() {
               <p className="mt-3 text-xs font-semibold text-indigo-600">
                 AI integration coming soon
               </p>
-
             </section>
-
           </aside>
         </div>
-
       </main>
     </div>
-  );
+  );      
 }
 
 export default Dashboard;
