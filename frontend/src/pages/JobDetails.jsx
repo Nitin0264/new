@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+
 import {
   ArrowLeft,
   MapPin,
@@ -12,18 +13,29 @@ import {
   ExternalLink,
   Sparkles,
   LoaderCircle,
+  Bookmark,
+  BookmarkCheck,
 } from "lucide-react";
 
 import api from "../api/axios";
 
 function JobDetails() {
   const { id } = useParams();
+  const navigate = useNavigate();
 
   const [job, setJob] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [isSaved, setIsSaved] = useState(false);
+  const [checkingSaved, setCheckingSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
+
+  // Fetch job details
   useEffect(() => {
+    let isMounted = true;
+
     const fetchJobDetails = async () => {
       try {
         setLoading(true);
@@ -31,24 +43,74 @@ function JobDetails() {
 
         const response = await api.get(`/jobs/${id}`);
 
-        if (response.data.success) {
+        if (isMounted && response.data.success) {
           setJob(response.data.job);
-        } else {
+        } else if (isMounted) {
           setError("Unable to load job details.");
         }
       } catch (err) {
-        setError(
-          err.response?.data?.message ||
-          "Unable to load job details. Please try again."
-        );
+        if (isMounted) {
+          setError(
+            err.response?.data?.message ||
+              "Unable to load job details. Please try again."
+          );
+        }
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     };
 
     if (id) {
       fetchJobDetails();
     }
+
+    return () => {
+      isMounted = false;
+    };
+  }, [id]);
+
+  // Check whether this job is already saved
+  useEffect(() => {
+    let isMounted = true;
+
+    const checkSavedStatus = async () => {
+      const token = localStorage.getItem("token");
+
+      if (!token) {
+        setIsSaved(false);
+        return;
+      }
+
+      try {
+        setCheckingSaved(true);
+
+        const { data } = await api.get("/saved-jobs");
+
+        if (isMounted && data.success) {
+          const saved = (data.savedJobs || []).some(
+            (item) => item.job?._id === id
+          );
+
+          setIsSaved(saved);
+        }
+      } catch (err) {
+        console.error("Check saved job error:", err);
+      } finally {
+        if (isMounted) {
+          setCheckingSaved(false);
+        }
+      }
+    };
+
+    if (id) {
+      checkSavedStatus();
+    }
+
+    return () => {
+      isMounted = false;
+    };
   }, [id]);
 
   const formatPostedDate = (date) => {
@@ -65,6 +127,46 @@ function JobDetails() {
       month: "short",
       year: "numeric",
     });
+  };
+
+  // Save or remove saved job
+  const handleToggleSave = async () => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      navigate("/login");
+      return;
+    }
+
+    if (saving || checkingSaved) return;
+
+    try {
+      setSaving(true);
+      setSaveMessage("");
+
+      if (isSaved) {
+        await api.delete(`/saved-jobs/${id}`);
+        setIsSaved(false);
+        setSaveMessage("Job removed from your saved jobs.");
+      } else {
+        await api.post(`/saved-jobs/${id}`);
+        setIsSaved(true);
+        setSaveMessage("Job saved successfully.");
+      }
+    } catch (err) {
+      console.error("Toggle saved job error:", err);
+
+      setSaveMessage(
+        err.response?.data?.message ||
+          "Unable to update saved job. Please try again."
+      );
+
+      if (err.response?.status === 401) {
+        navigate("/login");
+      }
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleApply = () => {
@@ -92,7 +194,8 @@ function JobDetails() {
         </h1>
 
         <p className="mt-2 text-slate-500">
-          {error || "This job may have been removed or the link is incorrect."}
+          {error ||
+            "This job may have been removed or the link is incorrect."}
         </p>
 
         <Link
@@ -114,12 +217,21 @@ function JobDetails() {
             CareerAI<span className="text-slate-900">.</span>
           </Link>
 
-          <Link
-            to="/login"
-            className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
-          >
-            Sign in
-          </Link>
+          <div className="flex items-center gap-4">
+            <Link
+              to="/saved-jobs"
+              className="hidden text-sm font-semibold text-slate-600 hover:text-indigo-600 sm:block"
+            >
+              Saved Jobs
+            </Link>
+
+            <Link
+              to="/login"
+              className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+            >
+              Sign in
+            </Link>
+          </div>
         </div>
       </nav>
 
@@ -175,7 +287,7 @@ function JobDetails() {
 
                 <span className="flex items-center gap-2">
                   <BriefcaseBusiness size={17} />
-                  {job.experienceLevel}
+                  {job.experienceLevel || "Not specified"}
                 </span>
 
                 <span className="flex items-center gap-2">
@@ -291,9 +403,43 @@ function JobDetails() {
               </p>
             )}
 
+            {/* Save Job Button */}
+            <button
+              type="button"
+              onClick={handleToggleSave}
+              disabled={saving || checkingSaved}
+              className={`mt-6 flex w-full items-center justify-center gap-2 rounded-xl border px-5 py-3 font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                isSaved
+                  ? "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-indigo-200 hover:text-indigo-600"
+              }`}
+            >
+              {saving || checkingSaved ? (
+                <LoaderCircle size={18} className="animate-spin" />
+              ) : isSaved ? (
+                <BookmarkCheck size={18} />
+              ) : (
+                <Bookmark size={18} />
+              )}
+
+              {saving
+                ? "Please wait..."
+                : checkingSaved
+                  ? "Checking..."
+                  : isSaved
+                    ? "Remove Saved Job"
+                    : "Save Job"}
+            </button>
+
+            {saveMessage && (
+              <p className="mt-3 text-center text-sm font-medium text-indigo-600">
+                {saveMessage}
+              </p>
+            )}
+
             <Link
               to={`/jobs/${job._id}/apply`}
-              className="mt-7 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white transition hover:bg-indigo-700"
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white transition hover:bg-indigo-700"
             >
               Apply for this job
               <ExternalLink size={17} />
