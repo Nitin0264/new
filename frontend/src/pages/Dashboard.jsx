@@ -51,6 +51,9 @@ function Dashboard() {
   const [jobsLoading, setJobsLoading] = useState(true);
   const [jobsError, setJobsError] = useState("");
 
+  const [savedJobsCount, setSavedJobsCount] = useState(0);
+  const [savedJobsLoading, setSavedJobsLoading] = useState(true);
+
   // Fetch user profile
   useEffect(() => {
     let isMounted = true;
@@ -119,6 +122,41 @@ function Dashboard() {
     };
 
     fetchRecommendedJobs();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Fetch saved jobs count from MongoDB
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchSavedJobsCount = async () => {
+      try {
+        setSavedJobsLoading(true);
+
+        const { data } = await api.get("/saved-jobs");
+
+        if (isMounted && data.success) {
+          setSavedJobsCount(
+            data.totalSavedJobs ?? data.savedJobs?.length ?? 0
+          );
+        }
+      } catch (err) {
+        console.error("Dashboard saved jobs error:", err);
+
+        if (isMounted) {
+          setSavedJobsCount(0);
+        }
+      } finally {
+        if (isMounted) {
+          setSavedJobsLoading(false);
+        }
+      }
+    };
+
+    fetchSavedJobsCount();
 
     return () => {
       isMounted = false;
@@ -305,7 +343,11 @@ function Dashboard() {
               <Bookmark className="text-amber-500" size={21} />
             </div>
 
-            <p className="mt-3 text-3xl font-black">—</p>
+            <p className="mt-3 text-3xl font-black">
+              {savedJobsLoading
+                ? "..."
+                : savedJobsCount.toString().padStart(2, "0")}
+            </p>
 
             <Link
               to="/saved-jobs"
@@ -769,7 +811,7 @@ function Dashboard() {
         </div>
       </main>
     </div>
-  );      
+  );
 }
 
 export default Dashboard;
