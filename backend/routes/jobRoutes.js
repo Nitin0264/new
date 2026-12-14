@@ -3,6 +3,7 @@ import express from "express";
 
 import {
   getJobs,
+  getMyJobs,
   getJobById,
   createJob,
   updateJob,
@@ -18,9 +19,15 @@ const router = express.Router();
 
 // Public routes
 router.get("/", getJobs);
-router.get("/:id", getJobById);
 
 // Recruiter and admin routes
+router.get(
+  "/my-jobs",
+  protect,
+  authorizeRoles("recruiter", "admin"),
+  getMyJobs
+);
+
 router.post(
   "/",
   protect,
@@ -41,5 +48,8 @@ router.delete(
   authorizeRoles("recruiter", "admin"),
   deleteJob
 );
+
+// Public single-job route
+router.get("/:id", getJobById);
 
 export default router;
