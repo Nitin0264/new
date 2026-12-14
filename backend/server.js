@@ -10,6 +10,7 @@ import profileRoutes from './routes/profileRoutes.js';
 import connectionRoutes from './routes/connectionRoutes.js';
 import jobRoutes from './routes/jobRoutes.js';
 import savedJobRoutes from './routes/savedJobRoutes.js';
+import applicationRoutes from './routes/applicationRoutes.js';
 
 dotenv.config();
 
@@ -37,19 +38,16 @@ app.use('/api/profile', profileRoutes);
 app.use('/api/connections', connectionRoutes);
 app.use('/api/jobs', jobRoutes);
 app.use('/api/saved-jobs', savedJobRoutes);
+app.use('/api/applications', applicationRoutes);
 
-// Start server
-const startServer = async () => {
-  try {
-    await connectDB();
-
+// Connect Database and Start Server
+connectDB()
+  .then(() => {
     app.listen(PORT, () => {
-      console.log(`Backend running at http://localhost:${PORT}`);
+      console.log(`Server running on port ${PORT}`);
     });
-  } catch (error) {
-    console.error('Failed to start server:', error.message);
+  })
+  .catch((error) => {
+    console.error('Failed to connect to database:', error);
     process.exit(1);
-  }
-};
-
-startServer();
+  });

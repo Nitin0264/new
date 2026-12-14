@@ -54,6 +54,9 @@ function Dashboard() {
   const [savedJobsCount, setSavedJobsCount] = useState(0);
   const [savedJobsLoading, setSavedJobsLoading] = useState(true);
 
+  const [applicationsCount, setApplicationsCount] = useState(0);
+  const [applicationsLoading, setApplicationsLoading] = useState(true);
+
   // Fetch user profile
   useEffect(() => {
     let isMounted = true;
@@ -91,7 +94,7 @@ function Dashboard() {
     };
   }, []);
 
-  // Fetch latest active jobs from MongoDB
+  // Fetch latest active jobs
   useEffect(() => {
     let isMounted = true;
 
@@ -128,7 +131,7 @@ function Dashboard() {
     };
   }, []);
 
-  // Fetch saved jobs count from MongoDB
+  // Fetch saved jobs count
   useEffect(() => {
     let isMounted = true;
 
@@ -163,6 +166,43 @@ function Dashboard() {
     };
   }, []);
 
+  // Fetch actual application count
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchApplicationsCount = async () => {
+      try {
+        setApplicationsLoading(true);
+
+        const { data } = await api.get(
+          "/applications/my-applications"
+        );
+
+        if (isMounted && data.success) {
+          setApplicationsCount(
+            data.totalApplications ?? data.applications?.length ?? 0
+          );
+        }
+      } catch (err) {
+        console.error("Dashboard applications error:", err);
+
+        if (isMounted) {
+          setApplicationsCount(0);
+        }
+      } finally {
+        if (isMounted) {
+          setApplicationsLoading(false);
+        }
+      }
+    };
+
+    fetchApplicationsCount();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   const profileCompletion = calculateProfileCompletion(profile);
 
   const firstName =
@@ -173,11 +213,9 @@ function Dashboard() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-
       {/* Navbar */}
       <nav className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
-
           <Link to="/" className="text-2xl font-black text-indigo-600">
             CareerAI<span className="text-slate-900">.</span>
           </Link>
@@ -202,6 +240,13 @@ function Dashboard() {
               className="text-sm font-medium text-slate-600 hover:text-indigo-600"
             >
               Saved Jobs
+            </Link>
+
+            <Link
+              to="/my-applications"
+              className="text-sm font-medium text-slate-600 hover:text-indigo-600"
+            >
+              My Applications
             </Link>
 
             <Link
@@ -244,7 +289,6 @@ function Dashboard() {
       </nav>
 
       <main className="mx-auto max-w-7xl px-5 py-9">
-
         {/* Error Message */}
         {error && (
           <div className="mb-6 flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
@@ -255,7 +299,6 @@ function Dashboard() {
 
         {/* Welcome Section */}
         <section className="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-
           <div>
             <div className="mb-2 inline-flex items-center gap-2 text-sm font-semibold text-indigo-600">
               <Sparkles size={16} />
@@ -287,7 +330,6 @@ function Dashboard() {
 
         {/* Dashboard Statistics */}
         <section className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-
           {/* Profile Completion */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
             <div className="flex items-center justify-between">
@@ -364,18 +406,24 @@ function Dashboard() {
               <FileText className="text-emerald-600" size={21} />
             </div>
 
-            <p className="mt-3 text-3xl font-black">—</p>
-
-            <p className="mt-2 text-xs text-slate-500">
-              Application tracking coming next
+            <p className="mt-3 text-3xl font-black">
+              {applicationsLoading
+                ? "..."
+                : applicationsCount.toString().padStart(2, "0")}
             </p>
+
+            <Link
+              to="/my-applications"
+              className="mt-2 inline-block text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+            >
+              Track applications →
+            </Link>
           </div>
         </section>
 
         {/* Profile Completion Banner */}
         {!loading && profileCompletion < 100 && (
           <section className="mb-8 flex flex-col justify-between gap-5 rounded-2xl bg-indigo-600 p-6 text-white sm:flex-row sm:items-center sm:p-8">
-
             <div>
               <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-indigo-100">
                 <TrendingUp size={17} />
@@ -404,7 +452,6 @@ function Dashboard() {
         {/* Profile Overview */}
         {!loading && profile && (
           <section className="mb-8 rounded-2xl border border-slate-200 bg-white p-6">
-
             <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div>
                 <h2 className="text-xl font-bold">Your profile overview</h2>
@@ -422,7 +469,6 @@ function Dashboard() {
             </div>
 
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-
               <div className="flex items-start gap-3">
                 <div className="rounded-xl bg-indigo-50 p-3 text-indigo-600">
                   <UserRound size={19} />
@@ -527,10 +573,8 @@ function Dashboard() {
 
         {/* Main Dashboard Content */}
         <div className="grid items-start gap-7 lg:grid-cols-[1fr_330px]">
-
-          {/* Real Job Opportunities */}
+          {/* Job Opportunities */}
           <section>
-
             <div className="mb-5 flex items-center justify-between gap-3">
               <div>
                 <h2 className="text-xl font-bold">
@@ -588,7 +632,6 @@ function Dashboard() {
                     className="rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md"
                   >
                     <div className="flex flex-col justify-between gap-4 sm:flex-row">
-
                       <div className="flex items-start gap-3">
                         {job.companyLogo ? (
                           <img
@@ -603,9 +646,7 @@ function Dashboard() {
                         )}
 
                         <div>
-                          <h3 className="font-bold">
-                            {job.title}
-                          </h3>
+                          <h3 className="font-bold">{job.title}</h3>
 
                           <p className="mt-1 text-sm text-slate-500">
                             {job.company}
@@ -666,17 +707,14 @@ function Dashboard() {
 
           {/* Right Sidebar */}
           <aside className="space-y-5">
-
             {/* Quick Actions */}
             <section className="rounded-2xl border border-slate-200 bg-white p-5">
-
               <div className="flex items-center justify-between">
                 <h2 className="font-bold">Quick actions</h2>
                 <Settings size={18} className="text-slate-400" />
               </div>
 
               <div className="mt-4 space-y-3">
-
                 <Link
                   to="/profile"
                   className="flex items-center gap-3 rounded-xl border border-slate-100 p-3 transition hover:bg-slate-50"
@@ -695,6 +733,17 @@ function Dashboard() {
                   <Bookmark className="text-amber-500" size={19} />
                   <span className="flex-1 text-sm font-semibold">
                     Saved jobs
+                  </span>
+                  <ArrowUpRight size={16} className="text-slate-400" />
+                </Link>
+
+                <Link
+                  to="/my-applications"
+                  className="flex items-center gap-3 rounded-xl border border-slate-100 p-3 transition hover:bg-slate-50"
+                >
+                  <FileText className="text-emerald-600" size={19} />
+                  <span className="flex-1 text-sm font-semibold">
+                    My applications
                   </span>
                   <ArrowUpRight size={16} className="text-slate-400" />
                 </Link>
@@ -725,11 +774,9 @@ function Dashboard() {
 
             {/* Career Activity */}
             <section className="rounded-2xl border border-slate-200 bg-white p-5">
-
               <h2 className="font-bold">Career activity</h2>
 
               <div className="mt-5 space-y-5">
-
                 <div className="flex gap-3">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
                     <CheckCircle2 size={17} />
@@ -791,7 +838,6 @@ function Dashboard() {
 
             {/* AI Assistant */}
             <section className="rounded-2xl border border-indigo-100 bg-indigo-50 p-5">
-
               <Sparkles className="text-indigo-600" size={23} />
 
               <h2 className="mt-3 font-bold">

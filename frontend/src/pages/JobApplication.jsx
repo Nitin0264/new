@@ -1,6 +1,6 @@
 
-import { useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import {
   BriefcaseBusiness,
   MapPin,
@@ -16,8 +16,15 @@ import {
   X,
 } from "lucide-react";
 
+import api from "../api/axios";
+
 export default function JobApplication() {
   const { id } = useParams();
+  const navigate = useNavigate();
+
+  const [job, setJob] = useState(null);
+  const [loadingJob, setLoadingJob] = useState(true);
+  const [jobError, setJobError] = useState("");
 
   const [formData, setFormData] = useState({
     fullName: "",
@@ -31,14 +38,43 @@ export default function JobApplication() {
   const [resume, setResume] = useState(null);
   const [errors, setErrors] = useState({});
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
-  const job = {
-    title: "MERN Stack Developer",
-    company: "TechNova Solutions",
-    location: "Remote",
-    employmentType: "Full-time",
-    salary: "₹4–7 LPA",
-  };
+  // Fetch actual job details
+  useEffect(() => {
+    const fetchJob = async () => {
+      try {
+        setLoadingJob(true);
+        setJobError("");
+
+        const response = await api.get(`/jobs/${id}`);
+
+        const jobData =
+          response.data.job ||
+          response.data.data?.job ||
+          response.data;
+
+        if (!jobData || !jobData._id) {
+          throw new Error("Job details could not be found.");
+        }
+
+        setJob(jobData);
+      } catch (error) {
+        setJobError(
+          error.response?.data?.message ||
+            error.message ||
+            "Failed to load job details."
+        );
+      } finally {
+        setLoadingJob(false);
+      }
+    };
+
+    if (id) {
+      fetchJob();
+    }
+  }, [id]);
 
   const updateField = (field, value) => {
     setFormData((prev) => ({
@@ -62,6 +98,7 @@ export default function JobApplication() {
         ...prev,
         resume: "Please upload a PDF file.",
       }));
+
       e.target.value = "";
       return;
     }
@@ -71,6 +108,7 @@ export default function JobApplication() {
         ...prev,
         resume: "Resume must be smaller than 5 MB.",
       }));
+
       e.target.value = "";
       return;
     }
@@ -99,7 +137,7 @@ export default function JobApplication() {
     }
 
     if (!resume) {
-      newErrors.resume = "Please upload your resume.";
+      newErrors.resume = "Please select your resume.";
     }
 
     if (formData.coverLetter.trim().length < 30) {
@@ -112,15 +150,76 @@ export default function JobApplication() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!validateForm()) return;
 
-    // Temporary frontend submission.
-    // Backend API and MongoDB integration will come later.
-    setSubmitted(true);
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      navigate("/login");
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      setSubmitError("");
+
+      const response = await api.post(`/applications/${id}`, {
+        coverLetter: formData.coverLetter.trim(),
+        resumeUrl: "",
+      });
+
+      if (response.data.success) {
+        setSubmitted(true);
+      } else {
+        setSubmitError(
+          response.data.message || "Application submission failed."
+        );
+      }
+    } catch (error) {
+      setSubmitError(
+        error.response?.data?.message ||
+          "Something went wrong while submitting your application."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  if (loadingJob) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+        <p className="text-sm font-medium text-slate-500">
+          Loading job details...
+        </p>
+      </div>
+    );
+  }
+
+  if (jobError || !job) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-5">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center">
+          <h2 className="text-xl font-bold text-slate-900">
+            Unable to Load Job
+          </h2>
+
+          <p className="mt-3 text-sm text-red-500">
+            {jobError || "Job not found."}
+          </p>
+
+          <Link
+            to="/jobs"
+            className="mt-6 inline-block rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700"
+          >
+            Back to Jobs
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (submitted) {
     return (
@@ -135,9 +234,8 @@ export default function JobApplication() {
           </h1>
 
           <p className="mt-3 text-sm leading-6 text-slate-500">
-            Your application for {job.title} at {job.company} has been
-            prepared successfully. Database submission will be enabled
-            after backend integration.
+            Your application for {job.title} at {job.company} has
+            been successfully saved.
           </p>
 
           <div className="mt-7 flex flex-col gap-3">
@@ -163,8 +261,6 @@ export default function JobApplication() {
   return (
     <div className="min-h-screen bg-slate-50 px-5 py-10 md:px-10">
       <div className="mx-auto max-w-5xl">
-
-        {/* Back */}
         <Link
           to={`/jobs/${id}`}
           className="mb-7 inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-blue-600"
@@ -173,7 +269,6 @@ export default function JobApplication() {
           Back to Job Details
         </Link>
 
-        {/* Header */}
         <div className="mb-8">
           <p className="mb-2 text-sm font-semibold text-blue-600">
             CareerAI Job Application
@@ -188,11 +283,19 @@ export default function JobApplication() {
           </p>
         </div>
 
-        {/* Job Information */}
+        {/* Actual Job Information */}
         <div className="mb-7 rounded-2xl border border-blue-100 bg-white p-6">
           <div className="flex items-start gap-4">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              <BriefcaseBusiness size={27} />
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-blue-50 text-blue-600">
+              {job.companyLogo ? (
+                <img
+                  src={job.companyLogo}
+                  alt={job.company}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <BriefcaseBusiness size={27} />
+              )}
             </div>
 
             <div className="flex-1">
@@ -218,9 +321,7 @@ export default function JobApplication() {
           </div>
         </div>
 
-        {/* Application Form */}
         <form onSubmit={handleSubmit} className="space-y-7">
-
           {/* Personal Information */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 md:p-8">
             <div className="mb-7">
@@ -234,7 +335,6 @@ export default function JobApplication() {
             </div>
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-
               <FormField label="Full Name" error={errors.fullName}>
                 <div className="relative">
                   <UserRound
@@ -330,7 +430,6 @@ export default function JobApplication() {
                   <option>90 Days</option>
                 </select>
               </FormField>
-
             </div>
           </section>
 
@@ -341,14 +440,14 @@ export default function JobApplication() {
             </h2>
 
             <p className="mt-1 text-sm text-slate-500">
-              Upload your latest resume in PDF format (maximum 5 MB).
+              Select your latest resume in PDF format (maximum 5 MB).
             </p>
 
             <label className="mt-6 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center transition hover:border-blue-400 hover:bg-blue-50">
               <Upload size={32} className="mb-3 text-blue-600" />
 
               <span className="font-semibold text-slate-800">
-                Click to upload your resume
+                Click to select your resume
               </span>
 
               <span className="mt-2 text-xs text-slate-500">
@@ -395,6 +494,11 @@ export default function JobApplication() {
                 {errors.resume}
               </p>
             )}
+
+            <p className="mt-3 text-xs text-amber-600">
+              Resume storage integration is the next step. The selected PDF
+              is not attached to the application yet.
+            </p>
           </section>
 
           {/* Cover Letter */}
@@ -435,6 +539,13 @@ export default function JobApplication() {
             </div>
           </section>
 
+          {/* Submission Error */}
+          {submitError && (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
+              {submitError}
+            </div>
+          )}
+
           {/* Submit */}
           <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 sm:flex-row sm:items-center">
             <p className="text-sm text-slate-500">
@@ -443,13 +554,13 @@ export default function JobApplication() {
 
             <button
               type="submit"
-              className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-7 py-3.5 font-semibold text-white transition hover:bg-blue-700"
+              disabled={submitting}
+              className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-7 py-3.5 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Send size={18} />
-              Submit Application
+              {submitting ? "Submitting..." : "Submit Application"}
             </button>
           </div>
-
         </form>
       </div>
     </div>
