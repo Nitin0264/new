@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   BriefcaseBusiness,
@@ -13,78 +13,167 @@ import {
   Users,
   Building2,
   Filter,
+  RefreshCw,
+  AlertCircle,
 } from "lucide-react";
 
-const demoJobs = [
-  {
-    _id: "1",
-    title: "MERN Stack Developer",
-    company: "TechNova Solutions",
-    location: "Remote",
-    employmentType: "Full-time",
-    applicants: 24,
-    status: "Active",
-    postedDate: "Dec 02, 2026",
-  },
-  {
-    _id: "2",
-    title: "Frontend React Developer",
-    company: "PixelCraft Technologies",
-    location: "Bengaluru",
-    employmentType: "Full-time",
-    applicants: 18,
-    status: "Active",
-    postedDate: "Nov 28, 2026",
-  },
-  {
-    _id: "3",
-    title: "Junior Backend Developer",
-    company: "CloudBridge",
-    location: "Hybrid",
-    employmentType: "Internship",
-    applicants: 12,
-    status: "Closed",
-    postedDate: "Nov 20, 2026",
-  },
-];
+import api from "../api/axios";
 
 export default function ManageJobs() {
-  const [jobs, setJobs] = useState(demoJobs);
+  const [jobs, setJobs] = useState([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [actionId, setActionId] = useState(null);
 
-  const filteredJobs = jobs.filter((job) => {
-    const matchesSearch =
-      job.title.toLowerCase().includes(search.toLowerCase()) ||
-      job.company.toLowerCase().includes(search.toLowerCase());
+  // Fetch recruiter jobs from MongoDB
+  const fetchJobs = async () => {
+    try {
+      setLoading(true);
+      setError("");
 
-    const matchesFilter =
-      filter === "All" || job.status === filter;
+      const response = await api.get("/jobs/my-jobs");
 
-    return matchesSearch && matchesFilter;
-  });
+      setJobs(response.data.jobs || []);
+    } catch (err) {
+      console.error("Fetch recruiter jobs error:", err);
 
-  const deleteJob = (id) => {
+      setError(
+        err.response?.data?.message ||
+          "Unable to load your job postings. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchJobs();
+  }, []);
+
+  // Search and filter jobs
+  const filteredJobs = useMemo(() => {
+    return jobs.filter((job) => {
+      const searchText = search.toLowerCase();
+
+      const matchesSearch =
+        job.title?.toLowerCase().includes(searchText) ||
+        job.company?.toLowerCase().includes(searchText) ||
+        job.location?.toLowerCase().includes(searchText);
+
+      const status = (job.status || "draft").toLowerCase();
+
+      const matchesFilter =
+        filter === "All" || status === filter.toLowerCase();
+
+      return matchesSearch && matchesFilter;
+    });
+  }, [jobs, search, filter]);
+
+  // Job statistics
+  const totalJobs = jobs.length;
+
+  const activeJobs = jobs.filter(
+    (job) => job.status === "active"
+  ).length;
+
+  const totalApplicants = jobs.reduce(
+    (total, job) => total + (Number(job.applicantCount) || 0),
+    0
+  );
+
+  // Change job status in MongoDB
+  const toggleStatus = async (job) => {
+    const nextStatus =
+      job.status === "active" ? "closed" : "active";
+
+    try {
+      setActionId(job._id);
+      setError("");
+
+      const response = await api.put(`/jobs/${job._id}`, {
+        status: nextStatus,
+      });
+
+      setJobs((previousJobs) =>
+        previousJobs.map((item) =>
+          item._id === job._id
+            ? { ...item, ...response.data.job }
+            : item
+        )
+      );
+    } catch (err) {
+      console.error("Update job status error:", err);
+
+      setError(
+        err.response?.data?.message ||
+          "Unable to update job status."
+      );
+    } finally {
+      setActionId(null);
+    }
+  };
+
+  // Delete job from MongoDB
+  const deleteJob = async (id) => {
     const confirmed = window.confirm(
-      "Are you sure you want to delete this job?"
+      "Are you sure you want to delete this job? This action cannot be undone."
     );
 
     if (!confirmed) return;
 
-    setJobs((prev) => prev.filter((job) => job._id !== id));
+    try {
+      setActionId(id);
+      setError("");
+
+      await api.delete(`/jobs/${id}`);
+
+      setJobs((previousJobs) =>
+        previousJobs.filter((job) => job._id !== id)
+      );
+    } catch (err) {
+      console.error("Delete job error:", err);
+
+      setError(
+        err.response?.data?.message ||
+          "Unable to delete this job."
+      );
+    } finally {
+      setActionId(null);
+    }
   };
 
-  const toggleStatus = (id) => {
-    setJobs((prev) =>
-      prev.map((job) =>
-        job._id === id
-          ? {
-              ...job,
-              status: job.status === "Active" ? "Closed" : "Active",
-            }
-          : job
-      )
-    );
+  const formatDate = (date) => {
+    if (!date) return "Date unavailable";
+
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return "Date unavailable";
+    }
+
+    return parsedDate.toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  };
+
+  const getStatusStyle = (status) => {
+    switch ((status || "").toLowerCase()) {
+      case "active":
+        return "bg-green-50 text-green-700";
+
+      case "closed":
+        return "bg-slate-100 text-slate-600";
+
+      case "draft":
+        return "bg-amber-50 text-amber-700";
+
+      default:
+        return "bg-slate-100 text-slate-600";
+    }
   };
 
   return (
@@ -97,40 +186,74 @@ export default function ManageJobs() {
             <p className="mb-2 text-sm font-semibold text-blue-600">
               Recruiter Workspace
             </p>
+
             <h1 className="text-3xl font-bold text-slate-900">
               Manage Jobs
             </h1>
+
             <p className="mt-2 text-sm text-slate-500">
               Manage your job postings and track their performance.
             </p>
           </div>
 
-          <Link
-            to="/recruiter/create-job"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white transition hover:bg-blue-700"
-          >
-            <Plus size={19} />
-            Post a New Job
-          </Link>
+          <div className="flex flex-wrap gap-3">
+            <button
+              onClick={fetchJobs}
+              disabled={loading}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
+            >
+              <RefreshCw
+                size={17}
+                className={loading ? "animate-spin" : ""}
+              />
+              Refresh
+            </button>
+
+            <Link
+              to="/recruiter/create-job"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white transition hover:bg-blue-700"
+            >
+              <Plus size={19} />
+              Post a New Job
+            </Link>
+          </div>
         </div>
+
+        {/* Error Message */}
+        {error && (
+          <div className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            <AlertCircle size={19} className="mt-0.5 shrink-0" />
+
+            <div className="flex-1">
+              {error}
+            </div>
+
+            <button
+              onClick={() => setError("")}
+              className="font-semibold hover:text-red-900"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {/* Stats */}
         <div className="mb-8 grid grid-cols-1 gap-5 sm:grid-cols-3">
           <StatCard
             title="Total Jobs"
-            value={jobs.length}
+            value={loading ? "..." : totalJobs}
             icon={<BriefcaseBusiness size={22} />}
           />
 
           <StatCard
             title="Active Jobs"
-            value={jobs.filter((job) => job.status === "Active").length}
+            value={loading ? "..." : activeJobs}
             icon={<Building2 size={22} />}
           />
 
           <StatCard
             title="Total Applicants"
-            value={jobs.reduce((total, job) => total + job.applicants, 0)}
+            value={loading ? "..." : totalApplicants}
             icon={<Users size={22} />}
           />
         </div>
@@ -142,6 +265,7 @@ export default function ManageJobs() {
               size={19}
               className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
             />
+
             <input
               type="text"
               value={search}
@@ -162,6 +286,7 @@ export default function ManageJobs() {
               <option value="All">All Jobs</option>
               <option value="Active">Active</option>
               <option value="Closed">Closed</option>
+              <option value="Draft">Draft</option>
             </select>
           </div>
         </div>
@@ -172,110 +297,162 @@ export default function ManageJobs() {
             <h2 className="font-bold text-slate-900">
               Your Job Postings
             </h2>
+
             <p className="mt-1 text-sm text-slate-500">
-              {filteredJobs.length} jobs found
+              {loading ? "Loading jobs..." : `${filteredJobs.length} jobs found`}
             </p>
           </div>
 
           <div className="divide-y divide-slate-100">
-            {filteredJobs.length > 0 ? (
-              filteredJobs.map((job) => (
-                <div
-                  key={job._id}
-                  className="flex flex-col gap-5 p-5 transition hover:bg-slate-50 lg:flex-row lg:items-center lg:justify-between"
-                >
-                  <div className="flex gap-4">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                      <BriefcaseBusiness size={23} />
-                    </div>
 
-                    <div>
-                      <h3 className="font-bold text-slate-900">
-                        {job.title}
-                      </h3>
+            {loading ? (
+              <div className="px-5 py-16 text-center">
+                <RefreshCw
+                  size={30}
+                  className="mx-auto mb-4 animate-spin text-blue-600"
+                />
 
-                      <p className="mt-1 text-sm text-slate-500">
-                        {job.company}
-                      </p>
+                <p className="font-medium text-slate-700">
+                  Loading your job postings...
+                </p>
+              </div>
+            ) : filteredJobs.length > 0 ? (
+              filteredJobs.map((job) => {
+                const status = (job.status || "draft").toLowerCase();
+                const isBusy = actionId === job._id;
 
-                      <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500">
-                        <span className="flex items-center gap-1">
-                          <MapPin size={14} />
-                          {job.location}
-                        </span>
+                return (
+                  <div
+                    key={job._id}
+                    className="flex flex-col gap-5 p-5 transition hover:bg-slate-50 lg:flex-row lg:items-center lg:justify-between"
+                  >
+                    <div className="flex gap-4">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-blue-50 text-blue-600">
+                        {job.companyLogo ? (
+                          <img
+                            src={job.companyLogo}
+                            alt={job.company || "Company"}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <BriefcaseBusiness size={23} />
+                        )}
+                      </div>
 
-                        <span className="flex items-center gap-1">
-                          <Clock size={14} />
-                          {job.employmentType}
-                        </span>
+                      <div>
+                        <h3 className="font-bold text-slate-900">
+                          {job.title}
+                        </h3>
 
-                        <span className="flex items-center gap-1">
-                          <Users size={14} />
-                          {job.applicants} Applicants
-                        </span>
+                        <p className="mt-1 text-sm text-slate-500">
+                          {job.company}
+                        </p>
+
+                        <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500">
+                          <span className="flex items-center gap-1">
+                            <MapPin size={14} />
+                            {job.location}
+                          </span>
+
+                          <span className="flex items-center gap-1">
+                            <Clock size={14} />
+                            {job.employmentType || "Not specified"}
+                          </span>
+
+                          <span className="flex items-center gap-1">
+                            <Users size={14} />
+                            {job.applicantCount || 0} Applicants
+                          </span>
+
+                          <span>
+                            Posted: {formatDate(job.createdAt)}
+                          </span>
+                        </div>
                       </div>
                     </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span
+                        className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize ${getStatusStyle(status)}`}
+                      >
+                        {status}
+                      </span>
+
+                      <button
+                        onClick={() => toggleStatus(job)}
+                        disabled={isBusy || status === "draft"}
+                        className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {isBusy
+                          ? "Updating..."
+                          : status === "active"
+                            ? "Close Job"
+                            : status === "closed"
+                              ? "Activate"
+                              : "Draft"}
+                      </button>
+
+                      <Link
+                        to={`/jobs/${job._id}`}
+                        title="View Job"
+                        className="rounded-lg border border-slate-200 p-2.5 text-slate-600 transition hover:bg-blue-50 hover:text-blue-600"
+                      >
+                        <Eye size={17} />
+                      </Link>
+
+                      <button
+                        type="button"
+                        title="Job editing page is not connected yet"
+                        disabled
+                        className="cursor-not-allowed rounded-lg border border-slate-200 p-2.5 text-slate-400 opacity-50"
+                      >
+                        <Pencil size={17} />
+                      </button>
+
+                      <button
+                        title="Delete Job"
+                        onClick={() => deleteJob(job._id)}
+                        disabled={isBusy}
+                        className="rounded-lg border border-slate-200 p-2.5 text-red-500 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Trash2 size={17} />
+                      </button>
+                    </div>
                   </div>
-
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span
-                      className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                        job.status === "Active"
-                          ? "bg-green-50 text-green-700"
-                          : "bg-slate-100 text-slate-600"
-                      }`}
-                    >
-                      {job.status}
-                    </span>
-
-                    <button
-                      onClick={() => toggleStatus(job._id)}
-                      className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100"
-                    >
-                      {job.status === "Active" ? "Close Job" : "Activate"}
-                    </button>
-
-                    <button
-                      title="View Job"
-                      className="rounded-lg border border-slate-200 p-2.5 text-slate-600 hover:bg-blue-50 hover:text-blue-600"
-                    >
-                      <Eye size={17} />
-                    </button>
-
-                    <button
-                      title="Edit Job"
-                      className="rounded-lg border border-slate-200 p-2.5 text-slate-600 hover:bg-blue-50 hover:text-blue-600"
-                    >
-                      <Pencil size={17} />
-                    </button>
-
-                    <button
-                      title="Delete Job"
-                      onClick={() => deleteJob(job._id)}
-                      className="rounded-lg border border-slate-200 p-2.5 text-red-500 hover:bg-red-50"
-                    >
-                      <Trash2 size={17} />
-                    </button>
-                  </div>
-                </div>
-              ))
+                );
+              })
             ) : (
               <div className="px-5 py-16 text-center">
                 <BriefcaseBusiness
                   size={40}
                   className="mx-auto mb-4 text-slate-300"
                 />
+
                 <h3 className="font-bold text-slate-800">
-                  No jobs found
+                  {jobs.length === 0
+                    ? "You haven't posted any jobs yet"
+                    : "No jobs found"}
                 </h3>
+
                 <p className="mt-2 text-sm text-slate-500">
-                  Try changing your search or filter.
+                  {jobs.length === 0
+                    ? "Create your first job posting to start receiving applications."
+                    : "Try changing your search or filter."}
                 </p>
+
+                {jobs.length === 0 && (
+                  <Link
+                    to="/recruiter/create-job"
+                    className="mt-5 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700"
+                  >
+                    <Plus size={17} />
+                    Post Your First Job
+                  </Link>
+                )}
               </div>
             )}
           </div>
         </div>
-
       </div>
     </div>
   );
