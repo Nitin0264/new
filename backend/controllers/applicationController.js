@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 import Application from "../models/application.js";
 import Job from "../models/job.js";
@@ -96,6 +95,53 @@ export const getMyApplications = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to fetch your applications.",
+    });
+  }
+};
+
+// Get one application by ID
+export const getApplicationDetails = async (req, res) => {
+  try {
+    const { applicationId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(applicationId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid application ID.",
+      });
+    }
+
+    const application = await Application.findById(applicationId)
+      .populate("job")
+      .populate("applicant", "-password");
+
+    if (!application) {
+      return res.status(404).json({
+        success: false,
+        message: "Application not found.",
+      });
+    }
+
+    const isApplicant =
+      application.applicant._id.toString() === req.user._id.toString();
+
+    if (!isApplicant && req.user.role !== "admin") {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to view this application.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      application,
+    });
+  } catch (error) {
+    console.error("Get application details error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch application details.",
     });
   }
 };

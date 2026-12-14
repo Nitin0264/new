@@ -1,9 +1,9 @@
-
 import express from "express";
 
 import {
   applyToJob,
   getMyApplications,
+  getApplicationDetails,
   getApplicationsForJob,
   updateApplicationStatus,
   withdrawApplication,
@@ -30,6 +30,12 @@ router.get(
   "/my-applications",
   authorizeRoles("job_seeker"),
   getMyApplications
+);
+
+router.get(
+  "/:applicationId",
+  authorizeRoles("job_seeker", "admin"),
+  getApplicationDetails
 );
 
 router.patch(
