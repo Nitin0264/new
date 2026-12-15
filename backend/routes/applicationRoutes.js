@@ -1,3 +1,4 @@
+
 import express from "express";
 
 import {
@@ -32,12 +33,6 @@ router.get(
   getMyApplications
 );
 
-router.get(
-  "/:applicationId",
-  authorizeRoles("job_seeker", "admin"),
-  getApplicationDetails
-);
-
 router.patch(
   "/:applicationId/withdraw",
   authorizeRoles("job_seeker"),
@@ -55,6 +50,14 @@ router.patch(
   "/:applicationId/status",
   authorizeRoles("recruiter", "admin"),
   updateApplicationStatus
+);
+
+// Application details: applicant, recruiter, or admin
+// Keep this after the more specific GET routes above.
+router.get(
+  "/:applicationId",
+  authorizeRoles("job_seeker", "recruiter", "admin"),
+  getApplicationDetails
 );
 
 export default router;

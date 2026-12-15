@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 import Application from "../models/application.js";
 import Job from "../models/job.js";
@@ -100,6 +101,7 @@ export const getMyApplications = async (req, res) => {
 };
 
 // Get one application by ID
+// Applicant, job owner, or admin can view the application
 export const getApplicationDetails = async (req, res) => {
   try {
     const { applicationId } = req.params;
@@ -115,7 +117,7 @@ export const getApplicationDetails = async (req, res) => {
       .populate("job")
       .populate("applicant", "-password");
 
-    if (!application) {
+    if (!application || !application.job || !application.applicant) {
       return res.status(404).json({
         success: false,
         message: "Application not found.",
@@ -125,7 +127,12 @@ export const getApplicationDetails = async (req, res) => {
     const isApplicant =
       application.applicant._id.toString() === req.user._id.toString();
 
-    if (!isApplicant && req.user.role !== "admin") {
+    const isJobOwner =
+      application.job.postedBy?.toString() === req.user._id.toString();
+
+    const isAdmin = req.user.role === "admin";
+
+    if (!isApplicant && !isJobOwner && !isAdmin) {
       return res.status(403).json({
         success: false,
         message: "You are not authorized to view this application.",
