@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -16,90 +16,188 @@ import {
   XCircle,
   CalendarDays,
   MessageSquare,
-  ExternalLink,
   UserRound,
+  LoaderCircle,
+  AlertCircle,
+  ExternalLink,
 } from "lucide-react";
 
-const candidate = {
-  name: "Rahul Sharma",
-  headline: "MERN Stack Developer",
-  email: "rahul.sharma@example.com",
-  phone: "+91 98765 43210",
-  location: "Dehradun, Uttarakhand",
-  experienceLevel: "Fresher",
-  appliedFor: "MERN Stack Developer",
-  appliedDate: "December 5, 2026",
-  expectedSalary: "₹4–6 LPA",
-  availability: "Immediately available",
-  bio: "Passionate full-stack developer with hands-on experience building responsive web applications using React, Node.js, Express, and MongoDB. Interested in creating scalable and user-friendly products.",
-  skills: [
-    "React.js",
-    "JavaScript",
-    "Node.js",
-    "Express.js",
-    "MongoDB",
-    "Tailwind CSS",
-    "REST APIs",
-    "Git",
-  ],
-  education: [
-    {
-      degree: "Bachelor of Computer Applications",
-      institution: "Uttaranchal University",
-      duration: "2023 – 2026",
-      grade: "8.2 CGPA",
-    },
-  ],
-  experience: [
-    {
-      position: "Frontend Developer Intern",
-      company: "Tech Solutions",
-      duration: "June 2025 – September 2025",
-      description:
-        "Worked on responsive React interfaces, reusable components, API integration, and UI improvements.",
-    },
-  ],
-  projects: [
-    {
-      name: "E-Commerce Platform",
-      description:
-        "Developed a responsive shopping platform with product listings, authentication, and cart functionality.",
-      technologies: "React, Node.js, Express, MongoDB",
-    },
-    {
-      name: "Task Management App",
-      description:
-        "Built a task management application with CRUD functionality and a responsive dashboard.",
-      technologies: "React, Tailwind CSS, Express",
-    },
-  ],
+import api from "../api/axios";
+
+const formatDate = (date) => {
+  if (!date) return "Not available";
+
+  return new Date(date).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 };
 
-export default function CandidateDetails() {
+const getValue = (...values) => {
+  return values.find(
+    (value) => value !== undefined && value !== null && value !== ""
+  ) || "Not provided";
+};
+
+const formatDuration = (item) => {
+  if (item.duration) return item.duration;
+
+  const start = item.startDate || item.startYear;
+  const end = item.currentlyWorking
+    ? "Present"
+    : item.endDate || item.endYear;
+
+  if (start && end) return `${start} – ${end}`;
+  if (start) return String(start);
+
+  return "Duration not provided";
+};
+
+const CandidateDetails = () => {
   const { id } = useParams();
 
-  const [decision, setDecision] = useState("Pending");
-  const [showInterviewForm, setShowInterviewForm] = useState(false);
-  const [interviewDate, setInterviewDate] = useState("");
-  const [interviewTime, setInterviewTime] = useState("");
-  const [interviewType, setInterviewType] = useState("Technical Interview");
-  const [interviewNote, setInterviewNote] = useState("");
-  const [interviewScheduled, setInterviewScheduled] = useState(false);
+  const [application, setApplication] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
 
-  const handleDecision = (status) => {
-    setDecision(status);
-  };
+  useEffect(() => {
+    const fetchApplication = async () => {
+      try {
+        setLoading(true);
+        setError("");
 
-  const handleScheduleInterview = (e) => {
-    e.preventDefault();
+        const response = await api.get(`/applications/${id}`);
 
-    if (!interviewDate || !interviewTime) {
-      return;
+        setApplication(response.data.application);
+      } catch (err) {
+        setError(
+          err.response?.data?.message ||
+            "Unable to load candidate details. Please try again."
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    if (id) {
+      fetchApplication();
+    } else {
+      setError("Application ID is missing.");
+      setLoading(false);
     }
+  }, [id]);
 
-    setInterviewScheduled(true);
-    setShowInterviewForm(false);
+  const handleDecision = async (status) => {
+    if (!application?._id || updatingStatus) return;
+
+    try {
+      setUpdatingStatus(true);
+      setError("");
+      setSuccessMessage("");
+
+      const response = await api.patch(
+        `/applications/${application._id}/status`,
+        { status }
+      );
+
+      setApplication((previous) => ({
+        ...previous,
+        status: response.data.application?.status || status,
+      }));
+
+      setSuccessMessage(
+        response.data.message || `Application marked as ${status}.`
+      );
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          "Failed to update application status."
+      );
+    } finally {
+      setUpdatingStatus(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
+        <div className="text-center">
+          <LoaderCircle
+            size={38}
+            className="mx-auto animate-spin text-blue-600"
+          />
+          <p className="mt-4 text-sm font-medium text-slate-600">
+            Loading candidate details...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error && !application) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
+        <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+          <AlertCircle size={40} className="mx-auto text-red-500" />
+
+          <h2 className="mt-4 text-xl font-bold text-slate-900">
+            Unable to load application
+          </h2>
+
+          <p className="mt-2 text-sm leading-6 text-slate-500">
+            {error}
+          </p>
+
+          <Link
+            to="/recruiter/applications"
+            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
+          >
+            <ArrowLeft size={17} />
+            Back to Applications
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const candidate = application?.applicant || {};
+  const job = application?.job || {};
+
+  const skills = Array.isArray(candidate.skills)
+    ? candidate.skills
+    : [];
+
+  const education = Array.isArray(candidate.education)
+    ? candidate.education
+    : [];
+
+  const experience = Array.isArray(candidate.experience)
+    ? candidate.experience
+    : [];
+
+  const projects = Array.isArray(candidate.projects)
+    ? candidate.projects
+    : [];
+
+  const status = application?.status || "Pending";
+
+  const statusClasses = {
+    Pending: "bg-amber-50 text-amber-700",
+    Reviewed: "bg-blue-50 text-blue-700",
+    Shortlisted: "bg-green-50 text-green-700",
+    Rejected: "bg-red-50 text-red-700",
+    Accepted: "bg-emerald-50 text-emerald-700",
+    Withdrawn: "bg-slate-100 text-slate-600",
+  };
+
+  const isFinalStatus = ["Rejected", "Accepted", "Withdrawn"].includes(
+    status
+  );
+
+  const resumeUrl = application?.resumeUrl;
 
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 lg:px-8">
@@ -114,32 +212,55 @@ export default function CandidateDetails() {
           Back to Applications
         </Link>
 
+        {/* Error and success messages */}
+        {error && (
+          <div className="mb-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            <AlertCircle size={19} className="mt-0.5 shrink-0" />
+            {error}
+          </div>
+        )}
+
+        {successMessage && (
+          <div className="mb-5 flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+            <CheckCircle2 size={19} className="mt-0.5 shrink-0" />
+            {successMessage}
+          </div>
+        )}
+
         {/* Candidate header */}
         <div className="mb-7 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-start">
             <div className="flex flex-col gap-5 sm:flex-row">
-              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-blue-100 text-blue-600">
-                <UserRound size={38} />
-              </div>
+              {candidate.profilePicture ? (
+                <img
+                  src={candidate.profilePicture}
+                  alt={candidate.name || "Candidate"}
+                  className="h-20 w-20 shrink-0 rounded-2xl object-cover"
+                />
+              ) : (
+                <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-blue-100 text-blue-600">
+                  <UserRound size={38} />
+                </div>
+              )}
 
               <div>
                 <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
-                  {candidate.name}
+                  {getValue(candidate.name)}
                 </h1>
 
                 <p className="mt-2 font-medium text-blue-600">
-                  {candidate.headline}
+                  {getValue(candidate.headline)}
                 </p>
 
                 <div className="mt-4 flex flex-wrap gap-4 text-sm text-slate-500">
                   <span className="flex items-center gap-2">
                     <MapPin size={16} />
-                    {candidate.location}
+                    {getValue(candidate.location)}
                   </span>
 
                   <span className="flex items-center gap-2">
                     <BriefcaseBusiness size={16} />
-                    {candidate.experienceLevel}
+                    {getValue(candidate.experienceLevel)}
                   </span>
                 </div>
               </div>
@@ -148,23 +269,31 @@ export default function CandidateDetails() {
             <div className="flex flex-wrap gap-3">
               <button
                 onClick={() => handleDecision("Shortlisted")}
-                className="flex items-center gap-2 rounded-xl bg-green-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-green-700"
+                disabled={updatingStatus || isFinalStatus || status === "Shortlisted"}
+                className="flex items-center gap-2 rounded-xl bg-green-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <CheckCircle2 size={17} />
-                Shortlist
+                {updatingStatus ? (
+                  <LoaderCircle size={17} className="animate-spin" />
+                ) : (
+                  <CheckCircle2 size={17} />
+                )}
+                {status === "Shortlisted" ? "Shortlisted" : "Shortlist"}
               </button>
 
               <button
                 onClick={() => handleDecision("Rejected")}
-                className="flex items-center gap-2 rounded-xl border border-red-200 bg-white px-5 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50"
+                disabled={updatingStatus || isFinalStatus}
+                className="flex items-center gap-2 rounded-xl border border-red-200 bg-white px-5 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <XCircle size={17} />
                 Reject
               </button>
 
               <button
-                onClick={() => setShowInterviewForm(!showInterviewForm)}
-                className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700"
+                type="button"
+                disabled
+                title="Interview scheduling API is not implemented yet"
+                className="flex cursor-not-allowed items-center gap-2 rounded-xl bg-slate-200 px-5 py-3 text-sm font-semibold text-slate-500"
               >
                 <CalendarDays size={17} />
                 Schedule Interview
@@ -179,136 +308,31 @@ export default function CandidateDetails() {
 
             <span
               className={`rounded-full px-3 py-1.5 text-xs font-bold ${
-                decision === "Shortlisted"
-                  ? "bg-green-50 text-green-700"
-                  : decision === "Rejected"
-                  ? "bg-red-50 text-red-700"
-                  : "bg-amber-50 text-amber-700"
+                statusClasses[status] || "bg-slate-100 text-slate-600"
               }`}
             >
-              {decision}
+              {status}
             </span>
 
             <span className="text-xs text-slate-400">
-              Application ID: {id || "DEMO-001"}
+              Application ID: {application?._id}
             </span>
           </div>
         </div>
 
-        {/* Interview scheduling form */}
-        {showInterviewForm && (
-          <section className="mb-7 rounded-3xl border border-blue-100 bg-white p-6 shadow-sm sm:p-8">
-            <h2 className="text-xl font-bold text-slate-900">
-              Schedule Candidate Interview
-            </h2>
-
-            <p className="mt-2 text-sm text-slate-500">
-              Enter the interview details for {candidate.name}.
+        {/* Interview scheduling notice */}
+        <div className="mb-7 flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50 p-5">
+          <CalendarDays size={21} className="mt-0.5 shrink-0 text-blue-600" />
+          <div>
+            <h3 className="font-bold text-blue-900">
+              Interview scheduling
+            </h3>
+            <p className="mt-1 text-sm leading-6 text-blue-700">
+              Interview scheduling will become available after we implement
+              the interview management API.
             </p>
-
-            <form
-              onSubmit={handleScheduleInterview}
-              className="mt-6 grid gap-5 sm:grid-cols-2"
-            >
-              <div>
-                <label className="mb-2 block text-sm font-semibold text-slate-700">
-                  Interview Date
-                </label>
-                <input
-                  type="date"
-                  required
-                  min={new Date().toISOString().split("T")[0]}
-                  value={interviewDate}
-                  onChange={(e) => setInterviewDate(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-semibold text-slate-700">
-                  Interview Time
-                </label>
-                <input
-                  type="time"
-                  required
-                  value={interviewTime}
-                  onChange={(e) => setInterviewTime(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-semibold text-slate-700">
-                  Interview Type
-                </label>
-                <select
-                  value={interviewType}
-                  onChange={(e) => setInterviewType(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-blue-500"
-                >
-                  <option>Technical Interview</option>
-                  <option>HR Interview</option>
-                  <option>Managerial Interview</option>
-                  <option>Final Interview</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-semibold text-slate-700">
-                  Interview Note
-                </label>
-                <input
-                  value={interviewNote}
-                  onChange={(e) => setInterviewNote(e.target.value)}
-                  placeholder="Optional instructions"
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-500"
-                />
-              </div>
-
-              <div className="flex flex-wrap gap-3 sm:col-span-2">
-                <button
-                  type="submit"
-                  className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
-                >
-                  Confirm Interview
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowInterviewForm(false)}
-                  className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </section>
-        )}
-
-        {/* Interview confirmation */}
-        {interviewScheduled && (
-          <div className="mb-7 rounded-2xl border border-green-200 bg-green-50 p-5">
-            <div className="flex items-start gap-3">
-              <CheckCircle2 className="mt-1 text-green-600" size={21} />
-
-              <div>
-                <h3 className="font-bold text-green-800">
-                  Interview scheduled successfully
-                </h3>
-
-                <p className="mt-1 text-sm text-green-700">
-                  {interviewType} on {interviewDate} at {interviewTime}.
-                </p>
-
-                {interviewNote && (
-                  <p className="mt-1 text-sm text-green-700">
-                    Note: {interviewNote}
-                  </p>
-                )}
-              </div>
-            </div>
           </div>
-        )}
+        </div>
 
         <div className="grid gap-7 lg:grid-cols-3">
 
@@ -321,8 +345,8 @@ export default function CandidateDetails() {
                 About Candidate
               </h2>
 
-              <p className="mt-4 text-sm leading-7 text-slate-600">
-                {candidate.bio}
+              <p className="mt-4 whitespace-pre-line text-sm leading-7 text-slate-600">
+                {getValue(candidate.bio)}
               </p>
             </section>
 
@@ -335,16 +359,24 @@ export default function CandidateDetails() {
                 </h2>
               </div>
 
-              <div className="mt-5 flex flex-wrap gap-3">
-                {candidate.skills.map((skill) => (
-                  <span
-                    key={skill}
-                    className="rounded-xl bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700"
-                  >
-                    {skill}
-                  </span>
-                ))}
-              </div>
+              {skills.length > 0 ? (
+                <div className="mt-5 flex flex-wrap gap-3">
+                  {skills.map((skill, index) => (
+                    <span
+                      key={`${skill}-${index}`}
+                      className="rounded-xl bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700"
+                    >
+                      {typeof skill === "string"
+                        ? skill
+                        : skill.name || "Skill"}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-5 text-sm text-slate-500">
+                  No skills have been added to this profile yet.
+                </p>
+              )}
             </section>
 
             {/* Education */}
@@ -356,26 +388,40 @@ export default function CandidateDetails() {
                 </h2>
               </div>
 
-              <div className="mt-6 space-y-5">
-                {candidate.education.map((item, index) => (
-                  <div
-                    key={index}
-                    className="border-l-2 border-blue-200 pl-5"
-                  >
-                    <h3 className="font-bold text-slate-800">
-                      {item.degree}
-                    </h3>
+              {education.length > 0 ? (
+                <div className="mt-6 space-y-5">
+                  {education.map((item, index) => (
+                    <div
+                      key={index}
+                      className="border-l-2 border-blue-200 pl-5"
+                    >
+                      <h3 className="font-bold text-slate-800">
+                        {getValue(item.degree, item.qualification, item.title)}
+                      </h3>
 
-                    <p className="mt-1 text-sm text-slate-600">
-                      {item.institution}
-                    </p>
+                      <p className="mt-1 text-sm text-slate-600">
+                        {getValue(
+                          item.institution,
+                          item.school,
+                          item.university,
+                          item.college
+                        )}
+                      </p>
 
-                    <p className="mt-2 text-xs text-slate-400">
-                      {item.duration} · {item.grade}
-                    </p>
-                  </div>
-                ))}
-              </div>
+                      <p className="mt-2 text-xs text-slate-400">
+                        {formatDuration(item)}
+                        {item.grade || item.cgpa
+                          ? ` · ${item.grade || item.cgpa}`
+                          : ""}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-5 text-sm text-slate-500">
+                  No education details have been added yet.
+                </p>
+              )}
             </section>
 
             {/* Experience */}
@@ -387,27 +433,33 @@ export default function CandidateDetails() {
                 </h2>
               </div>
 
-              <div className="mt-6 space-y-6">
-                {candidate.experience.map((item, index) => (
-                  <div key={index}>
-                    <h3 className="font-bold text-slate-800">
-                      {item.position}
-                    </h3>
+              {experience.length > 0 ? (
+                <div className="mt-6 space-y-6">
+                  {experience.map((item, index) => (
+                    <div key={index}>
+                      <h3 className="font-bold text-slate-800">
+                        {getValue(item.position, item.role, item.title)}
+                      </h3>
 
-                    <p className="mt-1 text-sm text-blue-600">
-                      {item.company}
-                    </p>
+                      <p className="mt-1 text-sm text-blue-600">
+                        {getValue(item.company, item.organization)}
+                      </p>
 
-                    <p className="mt-1 text-xs text-slate-400">
-                      {item.duration}
-                    </p>
+                      <p className="mt-1 text-xs text-slate-400">
+                        {formatDuration(item)}
+                      </p>
 
-                    <p className="mt-3 text-sm leading-6 text-slate-600">
-                      {item.description}
-                    </p>
-                  </div>
-                ))}
-              </div>
+                      <p className="mt-3 whitespace-pre-line text-sm leading-6 text-slate-600">
+                        {getValue(item.description)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-5 text-sm text-slate-500">
+                  No work experience has been added yet.
+                </p>
+              )}
             </section>
 
             {/* Projects */}
@@ -419,28 +471,50 @@ export default function CandidateDetails() {
                 </h2>
               </div>
 
-              <div className="mt-6 space-y-5">
-                {candidate.projects.map((project, index) => (
-                  <div
-                    key={index}
-                    className="rounded-2xl border border-slate-100 bg-slate-50 p-5"
-                  >
-                    <h3 className="font-bold text-slate-800">
-                      {project.name}
-                    </h3>
+              {projects.length > 0 ? (
+                <div className="mt-6 space-y-5">
+                  {projects.map((project, index) => (
+                    <div
+                      key={index}
+                      className="rounded-2xl border border-slate-100 bg-slate-50 p-5"
+                    >
+                      <h3 className="font-bold text-slate-800">
+                        {getValue(project.name, project.title)}
+                      </h3>
 
-                    <p className="mt-2 text-sm leading-6 text-slate-600">
-                      {project.description}
-                    </p>
+                      <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-600">
+                        {getValue(project.description)}
+                      </p>
 
-                    <p className="mt-3 text-xs font-medium text-blue-600">
-                      {project.technologies}
-                    </p>
-                  </div>
-                ))}
-              </div>
+                      <p className="mt-3 text-xs font-medium text-blue-600">
+                        {Array.isArray(project.technologies)
+                          ? project.technologies.join(", ")
+                          : getValue(
+                              project.technologies,
+                              project.techStack
+                            )}
+                      </p>
+
+                      {project.projectUrl && (
+                        <a
+                          href={project.projectUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-blue-600 hover:text-blue-700"
+                        >
+                          View Project
+                          <ExternalLink size={15} />
+                        </a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-5 text-sm text-slate-500">
+                  No projects have been added yet.
+                </p>
+              )}
             </section>
-
           </div>
 
           {/* Sidebar */}
@@ -454,21 +528,31 @@ export default function CandidateDetails() {
 
               <div className="mt-6 space-y-5">
                 <div className="flex items-start gap-3">
-                  <Mail className="mt-1 text-blue-600" size={18} />
+                  <Mail className="mt-1 shrink-0 text-blue-600" size={18} />
                   <div className="min-w-0">
                     <p className="text-xs text-slate-400">Email</p>
                     <p className="mt-1 break-all text-sm font-medium text-slate-700">
-                      {candidate.email}
+                      {getValue(candidate.email)}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-3">
-                  <Phone className="mt-1 text-blue-600" size={18} />
+                  <Phone className="mt-1 shrink-0 text-blue-600" size={18} />
                   <div>
                     <p className="text-xs text-slate-400">Phone</p>
                     <p className="mt-1 text-sm font-medium text-slate-700">
-                      {candidate.phone}
+                      {getValue(candidate.phone)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <MapPin className="mt-1 shrink-0 text-blue-600" size={18} />
+                  <div>
+                    <p className="text-xs text-slate-400">Location</p>
+                    <p className="mt-1 text-sm font-medium text-slate-700">
+                      {getValue(candidate.location)}
                     </p>
                   </div>
                 </div>
@@ -485,28 +569,42 @@ export default function CandidateDetails() {
                 <div>
                   <p className="text-xs text-slate-400">Applied for</p>
                   <p className="mt-1 text-sm font-semibold text-slate-800">
-                    {candidate.appliedFor}
+                    {getValue(job.title)}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-xs text-slate-400">Company</p>
+                  <p className="mt-1 text-sm font-semibold text-slate-800">
+                    {getValue(job.company)}
                   </p>
                 </div>
 
                 <div>
                   <p className="text-xs text-slate-400">Applied date</p>
                   <p className="mt-1 text-sm font-semibold text-slate-800">
-                    {candidate.appliedDate}
+                    {formatDate(application?.appliedAt)}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-xs text-slate-400">Application status</p>
+                  <p className="mt-1 text-sm font-semibold text-slate-800">
+                    {status}
                   </p>
                 </div>
 
                 <div>
                   <p className="text-xs text-slate-400">Expected salary</p>
                   <p className="mt-1 text-sm font-semibold text-slate-800">
-                    {candidate.expectedSalary}
+                    {getValue(candidate.expectedSalary)}
                   </p>
                 </div>
 
                 <div>
                   <p className="text-xs text-slate-400">Availability</p>
                   <p className="mt-1 text-sm font-semibold text-slate-800">
-                    {candidate.availability}
+                    {getValue(candidate.availability)}
                   </p>
                 </div>
               </div>
@@ -522,16 +620,31 @@ export default function CandidateDetails() {
               </div>
 
               <p className="mt-3 text-sm text-slate-500">
-                Resume preview and download will be available after connecting candidate resume storage.
+                {resumeUrl
+                  ? "The candidate has submitted a resume with this application."
+                  : "No resume has been attached to this application."}
               </p>
 
-              <button
-                disabled
-                className="mt-5 flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-slate-100 px-4 py-3 text-sm font-semibold text-slate-400"
-              >
-                <Download size={17} />
-                Resume not connected yet
-              </button>
+              {resumeUrl ? (
+                <a
+                  href={resumeUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-700"
+                >
+                  <Download size={17} />
+                  View / Download Resume
+                  <ExternalLink size={15} />
+                </a>
+              ) : (
+                <button
+                  disabled
+                  className="mt-5 flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-slate-100 px-4 py-3 text-sm font-semibold text-slate-400"
+                >
+                  <Download size={17} />
+                  Resume not uploaded
+                </button>
+              )}
             </section>
 
             {/* Message */}
@@ -544,13 +657,15 @@ export default function CandidateDetails() {
               </div>
 
               <p className="mt-3 text-sm leading-6 text-blue-700">
-                Messaging will be connected when we implement the recruiter messaging module.
+                Messaging will be connected when we implement the recruiter
+                messaging module.
               </p>
             </section>
-
           </aside>
         </div>
       </div>
     </div>
   );
-}
+};
+
+export default CandidateDetails;
