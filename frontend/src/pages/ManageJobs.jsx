@@ -41,7 +41,7 @@ export default function ManageJobs() {
 
       setError(
         err.response?.data?.message ||
-          "Unable to load your job postings. Please try again."
+        "Unable to load your job postings. Please try again."
       );
     } finally {
       setLoading(false);
@@ -108,7 +108,7 @@ export default function ManageJobs() {
 
       setError(
         err.response?.data?.message ||
-          "Unable to update job status."
+        "Unable to update job status."
       );
     } finally {
       setActionId(null);
@@ -137,7 +137,7 @@ export default function ManageJobs() {
 
       setError(
         err.response?.data?.message ||
-          "Unable to delete this job."
+        "Unable to delete this job."
       );
     } finally {
       setActionId(null);
@@ -406,6 +406,9 @@ export default function ManageJobs() {
                         disabled
                         className="cursor-not-allowed rounded-lg border border-slate-200 p-2.5 text-slate-400 opacity-50"
                       >
+                        <Link to={`/recruiter/jobs/${job._id}/edit`}>
+                          Edit
+                        </Link>
                         <Pencil size={17} />
                       </button>
 

@@ -26,6 +26,7 @@ import ApplicationDetails from "./pages/ApplicationDetails";
 import Notifications from "./pages/Notifications";
 import CandidateDetails from "./pages/CandidateDetails";
 import RecruiterInterviews from "./pages/RecruiterInterviews";
+import EditJob from "./pages/EditJob";
 
 function App() {
   return (
@@ -83,6 +84,11 @@ function App() {
       />
 
       <Route path="/notifications" element={<Notifications />} />
+
+      <Route
+        path="/recruiter/jobs/:jobId/edit"
+        element={<EditJob />}
+      />
     </Routes>
   );
 }
