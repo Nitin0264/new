@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Building2,
   UserRound,
@@ -12,39 +12,168 @@ import {
   Camera,
   Settings,
   ShieldCheck,
+  LoaderCircle,
+  CheckCircle2,
+  AlertCircle,
+  Bell,
 } from "lucide-react";
+import api from "../api/axios";
+
+const initialFormData = {
+  recruiterName: "",
+  recruiterEmail: "",
+  recruiterPhone: "",
+  designation: "HR Manager",
+  companyName: "",
+  website: "",
+  industry: "",
+  companySize: "11-50 Employees",
+  location: "",
+  description: "",
+};
+
+const initialPreferences = {
+  emailNotifications: true,
+  applicationUpdates: true,
+  weeklyAnalytics: true,
+};
 
 export default function RecruiterSettings() {
   const [activeTab, setActiveTab] = useState("company");
-  const [saved, setSaved] = useState(false);
+  const [formData, setFormData] = useState(initialFormData);
+  const [preferences, setPreferences] = useState(initialPreferences);
 
-  const [formData, setFormData] = useState({
-    recruiterName: "",
-    recruiterEmail: "",
-    recruiterPhone: "",
-    designation: "HR Manager",
-    companyName: "",
-    website: "",
-    industry: "",
-    companySize: "11-50 Employees",
-    location: "",
-    description: "",
-  });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    fetchSettings();
+  }, []);
+
+  const fetchSettings = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const { data } = await api.get("/profile");
+      const user = data.user;
+
+      if (!user) {
+        throw new Error("Unable to load recruiter profile.");
+      }
+
+      const recruiter = user.recruiterProfile || {};
+
+      setFormData({
+        recruiterName: user.name || "",
+        recruiterEmail: user.email || "",
+        recruiterPhone: user.phone || "",
+        designation: recruiter.designation || "HR Manager",
+        companyName: recruiter.companyName || "",
+        website: recruiter.website || "",
+        industry: recruiter.industry || "",
+        companySize: recruiter.companySize || "11-50 Employees",
+        location: recruiter.location || "",
+        description: recruiter.description || "",
+      });
+
+      setPreferences({
+        ...initialPreferences,
+        ...(user.notificationPreferences || {}),
+      });
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          err.message ||
+          "Unable to load settings."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const updateField = (field, value) => {
     setFormData((prev) => ({
       ...prev,
       [field]: value,
     }));
-    setSaved(false);
+    setSuccess("");
   };
 
-  const handleSave = (e) => {
+  const updatePreference = (field, value) => {
+    setPreferences((prev) => ({
+      ...prev,
+      [field]: value,
+    }));
+    setSuccess("");
+  };
+
+  const handleSave = async (e) => {
     e.preventDefault();
 
-    // Temporary frontend save.
-    // Backend integration will be added later.
-    setSaved(true);
+    try {
+      setSaving(true);
+      setError("");
+      setSuccess("");
+
+      let payload = {};
+
+      if (activeTab === "company") {
+        if (!formData.companyName.trim()) {
+          setError("Please enter your company name.");
+          return;
+        }
+
+        payload = {
+          recruiterProfile: {
+            companyName: formData.companyName.trim(),
+            industry: formData.industry.trim(),
+            website: formData.website.trim(),
+            companySize: formData.companySize,
+            location: formData.location.trim(),
+            description: formData.description.trim(),
+          },
+        };
+      }
+
+      if (activeTab === "personal") {
+        if (!formData.recruiterName.trim()) {
+          setError("Please enter your full name.");
+          return;
+        }
+
+        payload = {
+          name: formData.recruiterName.trim(),
+          phone: formData.recruiterPhone.trim(),
+          recruiterProfile: {
+            designation: formData.designation.trim(),
+          },
+        };
+      }
+
+      if (activeTab === "preferences") {
+        payload = {
+          notificationPreferences: preferences,
+        };
+      }
+
+      const { data } = await api.put("/profile/update", payload);
+
+      if (data.success) {
+        setSuccess(data.message || "Settings saved successfully.");
+      } else {
+        setError(data.message || "Unable to save settings.");
+      }
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          "Something went wrong while saving settings."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   const tabs = [
@@ -53,10 +182,20 @@ export default function RecruiterSettings() {
     { id: "preferences", label: "Account Preferences", icon: Settings },
   ];
 
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+        <div className="flex items-center gap-3 text-slate-600">
+          <LoaderCircle className="animate-spin" size={23} />
+          <span className="font-medium">Loading recruiter settings...</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 px-5 py-8 md:px-10">
       <div className="mx-auto max-w-7xl">
-
         {/* Header */}
         <div className="mb-8">
           <p className="mb-2 text-sm font-semibold text-blue-600">
@@ -102,7 +241,6 @@ export default function RecruiterSettings() {
 
         {/* Main Layout */}
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-4">
-
           {/* Sidebar */}
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <h3 className="mb-4 px-3 text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -116,7 +254,12 @@ export default function RecruiterSettings() {
                 return (
                   <button
                     key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      setError("");
+                      setSuccess("");
+                    }}
                     className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium transition ${
                       activeTab === tab.id
                         ? "bg-blue-50 text-blue-700"
@@ -133,9 +276,8 @@ export default function RecruiterSettings() {
 
           {/* Settings Content */}
           <div className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-3">
-
             <form onSubmit={handleSave}>
-
+              {/* Company Tab */}
               {activeTab === "company" && (
                 <>
                   <div className="mb-7">
@@ -148,7 +290,6 @@ export default function RecruiterSettings() {
                     </p>
                   </div>
 
-                  {/* Company Logo */}
                   <div className="mb-8 flex items-center gap-4">
                     <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
                       <Building2 size={35} />
@@ -160,7 +301,7 @@ export default function RecruiterSettings() {
                       </h3>
 
                       <p className="mt-1 text-xs text-slate-500">
-                        Logo upload will be connected later.
+                        Company logo upload is not connected yet.
                       </p>
 
                       <button
@@ -175,7 +316,6 @@ export default function RecruiterSettings() {
                   </div>
 
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-
                     <FormField label="Company Name">
                       <input
                         required
@@ -252,7 +392,6 @@ export default function RecruiterSettings() {
                         />
                       </div>
                     </FormField>
-
                   </div>
 
                   <div className="mt-5">
@@ -271,6 +410,7 @@ export default function RecruiterSettings() {
                 </>
               )}
 
+              {/* Personal Information Tab */}
               {activeTab === "personal" && (
                 <>
                   <div className="mb-7">
@@ -284,7 +424,6 @@ export default function RecruiterSettings() {
                   </div>
 
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-
                     <FormField label="Full Name">
                       <div className="relative">
                         <UserRound
@@ -331,15 +470,15 @@ export default function RecruiterSettings() {
 
                         <input
                           type="email"
-                          required
                           value={formData.recruiterEmail}
-                          onChange={(e) =>
-                            updateField("recruiterEmail", e.target.value)
-                          }
-                          placeholder="you@company.com"
-                          className="form-input pl-10"
+                          readOnly
+                          className="form-input cursor-not-allowed bg-slate-50 pl-10 text-slate-500"
                         />
                       </div>
+
+                      <p className="mt-1 text-xs text-slate-400">
+                        Email changes require a separate verification process.
+                      </p>
                     </FormField>
 
                     <FormField label="Phone Number">
@@ -360,11 +499,11 @@ export default function RecruiterSettings() {
                         />
                       </div>
                     </FormField>
-
                   </div>
                 </>
               )}
 
+              {/* Preferences Tab */}
               {activeTab === "preferences" && (
                 <>
                   <div className="mb-7">
@@ -373,58 +512,84 @@ export default function RecruiterSettings() {
                     </h2>
 
                     <p className="mt-1 text-sm text-slate-500">
-                      Manage your account preferences.
+                      Manage your recruitment notification preferences.
                     </p>
                   </div>
 
                   <div className="space-y-5">
-
                     <PreferenceItem
                       title="Email Notifications"
-                      description="Receive updates about new applications."
+                      description="Receive important updates through email."
+                      enabled={preferences.emailNotifications}
+                      onChange={(value) =>
+                        updatePreference("emailNotifications", value)
+                      }
                     />
 
                     <PreferenceItem
                       title="Application Updates"
-                      description="Get notified when candidates apply."
+                      description="Get notified when candidates apply for your jobs."
+                      enabled={preferences.applicationUpdates}
+                      onChange={(value) =>
+                        updatePreference("applicationUpdates", value)
+                      }
                     />
 
                     <PreferenceItem
                       title="Weekly Analytics"
                       description="Receive weekly recruitment performance summaries."
+                      enabled={preferences.weeklyAnalytics}
+                      onChange={(value) =>
+                        updatePreference("weeklyAnalytics", value)
+                      }
                     />
-
                   </div>
 
-                  <p className="mt-6 text-xs text-slate-400">
-                    Notification preferences will be connected to the backend later.
-                  </p>
+                  <div className="mt-6 flex items-start gap-3 rounded-xl bg-blue-50 p-4 text-blue-700">
+                    <Bell size={19} className="mt-0.5 shrink-0" />
+                    <p className="text-xs leading-5">
+                      Your notification preferences are saved to your account.
+                      Actual email delivery and scheduled analytics emails
+                      require a notification service integration.
+                    </p>
+                  </div>
                 </>
               )}
 
+              {/* Feedback */}
+              {error && (
+                <div className="mt-6 flex items-center gap-2 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+                  <AlertCircle size={18} />
+                  {error}
+                </div>
+              )}
+
+              {success && (
+                <div className="mt-6 flex items-center gap-2 rounded-xl bg-green-50 p-4 text-sm text-green-700">
+                  <CheckCircle2 size={18} />
+                  {success}
+                </div>
+              )}
+
               {/* Save Button */}
-              <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-6">
-
-                {saved && (
-                  <p className="text-sm font-medium text-green-600">
-                    Changes saved locally!
-                  </p>
-                )}
-
+              <div className="mt-8 flex flex-wrap items-center justify-end gap-4 border-t border-slate-100 pt-6">
                 <button
                   type="submit"
-                  className="ml-auto flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white transition hover:bg-blue-700"
+                  disabled={saving}
+                  className="flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <Save size={18} />
-                  Save Changes
+                  {saving ? (
+                    <LoaderCircle size={18} className="animate-spin" />
+                  ) : (
+                    <Save size={18} />
+                  )}
+
+                  {saving ? "Saving..." : "Save Changes"}
                 </button>
-
               </div>
-
             </form>
           </div>
         </div>
-
       </div>
     </div>
   );
@@ -436,31 +601,25 @@ function FormField({ label, children }) {
       <label className="mb-2 block text-sm font-semibold text-slate-700">
         {label}
       </label>
-
       {children}
     </div>
   );
 }
 
-function PreferenceItem({ title, description }) {
-  const [enabled, setEnabled] = useState(true);
-
+function PreferenceItem({ title, description, enabled, onChange }) {
   return (
     <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-100 p-4">
       <div>
-        <h3 className="text-sm font-semibold text-slate-800">
-          {title}
-        </h3>
+        <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
 
-        <p className="mt-1 text-xs text-slate-500">
-          {description}
-        </p>
+        <p className="mt-1 text-xs text-slate-500">{description}</p>
       </div>
 
       <button
         type="button"
-        onClick={() => setEnabled(!enabled)}
-        aria-pressed={enabled}
+        role="switch"
+        aria-checked={enabled}
+        onClick={() => onChange(!enabled)}
         className={`relative h-6 w-11 shrink-0 rounded-full transition ${
           enabled ? "bg-blue-600" : "bg-slate-300"
         }`}

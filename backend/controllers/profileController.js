@@ -6,11 +6,11 @@ import cloudinary from "../config/cloudinary.js";
 const checkProfileCompletion = (user) => {
   return Boolean(
     user.name?.trim() &&
-    user.headline?.trim() &&
-    user.location?.trim() &&
-    user.education?.length > 0 &&
-    user.skills?.length > 0 &&
-    user.preferredJobRoles?.length > 0
+      user.headline?.trim() &&
+      user.location?.trim() &&
+      user.education?.length > 0 &&
+      user.skills?.length > 0 &&
+      user.preferredJobRoles?.length > 0
   );
 };
 
@@ -40,7 +40,7 @@ export const getProfile = async (req, res) => {
   }
 };
 
-// Update logged-in user's profile
+// Update logged-in user's profile and recruiter settings
 export const updateProfile = async (req, res) => {
   try {
     const allowedFields = [
@@ -64,19 +64,87 @@ export const updateProfile = async (req, res) => {
 
     const updates = {};
 
+    // Collect allowed basic profile fields
     allowedFields.forEach((field) => {
       if (req.body[field] !== undefined) {
         updates[field] = req.body[field];
       }
     });
 
-    if (Object.keys(updates).length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Please provide at least one field to update",
+    // Allowed recruiter profile fields
+    const recruiterFields = [
+      "designation",
+      "companyName",
+      "industry",
+      "website",
+      "companySize",
+      "location",
+      "description",
+    ];
+
+    if (
+      req.body.recruiterProfile &&
+      typeof req.body.recruiterProfile === "object" &&
+      !Array.isArray(req.body.recruiterProfile)
+    ) {
+      updates.recruiterProfile = {};
+
+      recruiterFields.forEach((field) => {
+        if (req.body.recruiterProfile[field] !== undefined) {
+          updates.recruiterProfile[field] =
+            req.body.recruiterProfile[field];
+        }
       });
     }
 
+    // Allowed notification preference fields
+    const preferenceFields = [
+      "emailNotifications",
+      "applicationUpdates",
+      "weeklyAnalytics",
+    ];
+
+    if (
+      req.body.notificationPreferences &&
+      typeof req.body.notificationPreferences === "object" &&
+      !Array.isArray(req.body.notificationPreferences)
+    ) {
+      updates.notificationPreferences = {};
+
+      preferenceFields.forEach((field) => {
+        if (
+          typeof req.body.notificationPreferences[field] === "boolean"
+        ) {
+          updates.notificationPreferences[field] =
+            req.body.notificationPreferences[field];
+        }
+      });
+    }
+
+    // Check which categories contain valid updates
+    const hasRecruiterUpdates =
+      Object.keys(updates.recruiterProfile || {}).length > 0;
+
+    const hasPreferenceUpdates =
+      Object.keys(updates.notificationPreferences || {}).length > 0;
+
+    const hasBasicUpdates = allowedFields.some(
+      (field) => updates[field] !== undefined
+    );
+
+    // Reject empty or invalid update requests
+    if (
+      !hasBasicUpdates &&
+      !hasRecruiterUpdates &&
+      !hasPreferenceUpdates
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide at least one valid field to update",
+      });
+    }
+
+    // Find logged-in user
     const user = await User.findById(req.user._id);
 
     if (!user) {
@@ -86,10 +154,33 @@ export const updateProfile = async (req, res) => {
       });
     }
 
-    Object.assign(user, updates);
+    // Update basic profile fields
+    allowedFields.forEach((field) => {
+      if (updates[field] !== undefined) {
+        user.set(field, updates[field]);
+      }
+    });
 
+    // Update recruiter profile fields individually
+    if (hasRecruiterUpdates) {
+      Object.entries(updates.recruiterProfile).forEach(([key, value]) => {
+        user.set(`recruiterProfile.${key}`, value);
+      });
+    }
+
+    // Update notification preferences individually
+    if (hasPreferenceUpdates) {
+      Object.entries(updates.notificationPreferences).forEach(
+        ([key, value]) => {
+          user.set(`notificationPreferences.${key}`, value);
+        }
+      );
+    }
+
+    // Recalculate profile completion
     user.profileCompleted = checkProfileCompletion(user);
 
+    // Save changes
     await user.save();
 
     const updatedUser = await User.findById(user._id).select("-password");

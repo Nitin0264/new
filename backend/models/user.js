@@ -58,6 +58,60 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
 
+    // Recruiter and Company Information
+    recruiterProfile: {
+      designation: {
+        type: String,
+        default: "HR Manager",
+        trim: true,
+      },
+      companyName: {
+        type: String,
+        default: "",
+        trim: true,
+      },
+      industry: {
+        type: String,
+        default: "",
+        trim: true,
+      },
+      website: {
+        type: String,
+        default: "",
+        trim: true,
+      },
+      companySize: {
+        type: String,
+        default: "11-50 Employees",
+        trim: true,
+      },
+      location: {
+        type: String,
+        default: "",
+        trim: true,
+      },
+      description: {
+        type: String,
+        default: "",
+      },
+    },
+
+    // Notification Preferences
+    notificationPreferences: {
+      emailNotifications: {
+        type: Boolean,
+        default: true,
+      },
+      applicationUpdates: {
+        type: Boolean,
+        default: true,
+      },
+      weeklyAnalytics: {
+        type: Boolean,
+        default: true,
+      },
+    },
+
     // Education
     education: [
       {
