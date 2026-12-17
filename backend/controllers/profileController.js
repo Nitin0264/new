@@ -14,6 +14,29 @@ const checkProfileCompletion = (user) => {
   );
 };
 
+// Upload an image buffer to Cloudinary
+const uploadImageToCloudinary = (buffer, folder) => {
+  return new Promise((resolve, reject) => {
+    const uploadStream = cloudinary.uploader.upload_stream(
+      {
+        folder,
+        resource_type: "image",
+        transformation: [
+          { width: 500, height: 500, crop: "limit" },
+          { quality: "auto" },
+          { fetch_format: "auto" },
+        ],
+      },
+      (error, result) => {
+        if (error) reject(error);
+        else resolve(result);
+      }
+    );
+
+    uploadStream.end(buffer);
+  });
+};
+
 // Get logged-in user's profile
 export const getProfile = async (req, res) => {
   try {
@@ -64,14 +87,12 @@ export const updateProfile = async (req, res) => {
 
     const updates = {};
 
-    // Collect allowed basic profile fields
     allowedFields.forEach((field) => {
       if (req.body[field] !== undefined) {
         updates[field] = req.body[field];
       }
     });
 
-    // Allowed recruiter profile fields
     const recruiterFields = [
       "designation",
       "companyName",
@@ -97,7 +118,6 @@ export const updateProfile = async (req, res) => {
       });
     }
 
-    // Allowed notification preference fields
     const preferenceFields = [
       "emailNotifications",
       "applicationUpdates",
@@ -121,7 +141,6 @@ export const updateProfile = async (req, res) => {
       });
     }
 
-    // Check which categories contain valid updates
     const hasRecruiterUpdates =
       Object.keys(updates.recruiterProfile || {}).length > 0;
 
@@ -132,7 +151,6 @@ export const updateProfile = async (req, res) => {
       (field) => updates[field] !== undefined
     );
 
-    // Reject empty or invalid update requests
     if (
       !hasBasicUpdates &&
       !hasRecruiterUpdates &&
@@ -144,7 +162,6 @@ export const updateProfile = async (req, res) => {
       });
     }
 
-    // Find logged-in user
     const user = await User.findById(req.user._id);
 
     if (!user) {
@@ -154,21 +171,18 @@ export const updateProfile = async (req, res) => {
       });
     }
 
-    // Update basic profile fields
     allowedFields.forEach((field) => {
       if (updates[field] !== undefined) {
         user.set(field, updates[field]);
       }
     });
 
-    // Update recruiter profile fields individually
     if (hasRecruiterUpdates) {
       Object.entries(updates.recruiterProfile).forEach(([key, value]) => {
         user.set(`recruiterProfile.${key}`, value);
       });
     }
 
-    // Update notification preferences individually
     if (hasPreferenceUpdates) {
       Object.entries(updates.notificationPreferences).forEach(
         ([key, value]) => {
@@ -177,10 +191,8 @@ export const updateProfile = async (req, res) => {
       );
     }
 
-    // Recalculate profile completion
     user.profileCompleted = checkProfileCompletion(user);
 
-    // Save changes
     await user.save();
 
     const updatedUser = await User.findById(user._id).select("-password");
@@ -217,28 +229,10 @@ export const uploadProfilePicture = async (req, res) => {
       });
     }
 
-    const uploadedImage = await new Promise((resolve, reject) => {
-      const uploadStream = cloudinary.uploader.upload_stream(
-        {
-          folder: "careerai/profile-pictures",
-          resource_type: "image",
-          transformation: [
-            { width: 500, height: 500, crop: "limit" },
-            { quality: "auto" },
-            { fetch_format: "auto" },
-          ],
-        },
-        (error, result) => {
-          if (error) {
-            reject(error);
-          } else {
-            resolve(result);
-          }
-        }
-      );
-
-      uploadStream.end(req.file.buffer);
-    });
+    const uploadedImage = await uploadImageToCloudinary(
+      req.file.buffer,
+      "careerai/profile-pictures"
+    );
 
     const user = await User.findById(req.user._id);
 
@@ -267,6 +261,58 @@ export const uploadProfilePicture = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Profile picture upload failed.",
+    });
+  }
+};
+
+// Upload recruiter company logo to Cloudinary
+export const uploadCompanyLogo = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select a company logo to upload.",
+      });
+    }
+
+    if (!["recruiter", "admin"].includes(req.user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: "Only recruiter accounts can upload a company logo.",
+      });
+    }
+
+    const user = await User.findById(req.user._id);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    const uploadedImage = await uploadImageToCloudinary(
+      req.file.buffer,
+      "careerai/company-logos"
+    );
+
+    user.set("recruiterProfile.companyLogo", uploadedImage.secure_url);
+    await user.save();
+
+    const updatedUser = await User.findById(user._id).select("-password");
+
+    return res.status(200).json({
+      success: true,
+      message: "Company logo uploaded successfully!",
+      companyLogo: uploadedImage.secure_url,
+      user: updatedUser,
+    });
+  } catch (error) {
+    console.error("Company logo upload error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Company logo upload failed.",
     });
   }
 };

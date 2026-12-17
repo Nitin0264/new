@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Building2,
   UserRound,
@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Bell,
+  ImagePlus,
 } from "lucide-react";
 import api from "../api/axios";
 
@@ -42,11 +43,15 @@ export default function RecruiterSettings() {
   const [activeTab, setActiveTab] = useState("company");
   const [formData, setFormData] = useState(initialFormData);
   const [preferences, setPreferences] = useState(initialPreferences);
+  const [companyLogo, setCompanyLogo] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  const logoInputRef = useRef(null);
 
   useEffect(() => {
     fetchSettings();
@@ -79,6 +84,8 @@ export default function RecruiterSettings() {
         description: recruiter.description || "",
       });
 
+      setCompanyLogo(recruiter.companyLogo || "");
+
       setPreferences({
         ...initialPreferences,
         ...(user.notificationPreferences || {}),
@@ -108,6 +115,68 @@ export default function RecruiterSettings() {
       [field]: value,
     }));
     setSuccess("");
+  };
+
+  const handleLogoSelection = async (event) => {
+    const file = event.target.files?.[0];
+
+    // Allow selecting the same file again later.
+    event.target.value = "";
+
+    if (!file) return;
+
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+
+    if (!allowedTypes.includes(file.type)) {
+      setError("Only JPG, PNG, and WEBP images are allowed.");
+      setSuccess("");
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Company logo must be smaller than 5 MB.");
+      setSuccess("");
+      return;
+    }
+
+    try {
+      setUploadingLogo(true);
+      setError("");
+      setSuccess("");
+
+      const formData = new FormData();
+      formData.append("companyLogo", file);
+
+      const { data } = await api.post(
+        "/profile/upload-company-logo",
+        formData,
+        {
+          headers: {
+            "Content-Type": "multipart/form-data",
+          },
+        }
+      );
+
+      if (!data.success) {
+        throw new Error(data.message || "Unable to upload company logo.");
+      }
+
+      const savedLogo =
+        data.companyLogo ||
+        data.user?.recruiterProfile?.companyLogo ||
+        "";
+
+      setCompanyLogo(savedLogo);
+      setSuccess(data.message || "Company logo uploaded successfully.");
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          err.message ||
+          "Company logo upload failed."
+      );
+    } finally {
+      setUploadingLogo(false);
+    }
   };
 
   const handleSave = async (e) => {
@@ -187,7 +256,9 @@ export default function RecruiterSettings() {
       <div className="flex min-h-screen items-center justify-center bg-slate-50">
         <div className="flex items-center gap-3 text-slate-600">
           <LoaderCircle className="animate-spin" size={23} />
-          <span className="font-medium">Loading recruiter settings...</span>
+          <span className="font-medium">
+            Loading recruiter settings...
+          </span>
         </div>
       </div>
     );
@@ -216,8 +287,16 @@ export default function RecruiterSettings() {
           <div className="h-32 bg-gradient-to-r from-blue-600 to-indigo-500" />
 
           <div className="flex flex-col gap-5 px-6 pb-6 sm:flex-row sm:items-end">
-            <div className="-mt-12 flex h-24 w-24 items-center justify-center rounded-2xl border-4 border-white bg-blue-50 text-blue-600">
-              <Building2 size={40} />
+            <div className="-mt-12 flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-blue-50 text-blue-600">
+              {companyLogo ? (
+                <img
+                  src={companyLogo}
+                  alt="Company logo"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <Building2 size={40} />
+              )}
             </div>
 
             <div className="pb-1">
@@ -290,9 +369,18 @@ export default function RecruiterSettings() {
                     </p>
                   </div>
 
-                  <div className="mb-8 flex items-center gap-4">
-                    <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
-                      <Building2 size={35} />
+                  {/* Company Logo Upload */}
+                  <div className="mb-8 flex flex-wrap items-center gap-4">
+                    <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-blue-50 text-blue-600">
+                      {companyLogo ? (
+                        <img
+                          src={companyLogo}
+                          alt="Company logo preview"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <Building2 size={35} />
+                      )}
                     </div>
 
                     <div>
@@ -301,16 +389,37 @@ export default function RecruiterSettings() {
                       </h3>
 
                       <p className="mt-1 text-xs text-slate-500">
-                        Company logo upload is not connected yet.
+                        JPG, PNG or WEBP. Maximum file size: 5 MB.
                       </p>
+
+                      <input
+                        ref={logoInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={handleLogoSelection}
+                        className="hidden"
+                      />
 
                       <button
                         type="button"
-                        disabled
-                        className="mt-3 flex cursor-not-allowed items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-400"
+                        disabled={uploadingLogo}
+                        onClick={() => logoInputRef.current?.click()}
+                        className="mt-3 flex items-center gap-2 rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-60"
                       >
-                        <Camera size={15} />
-                        Upload Logo
+                        {uploadingLogo ? (
+                          <LoaderCircle
+                            size={15}
+                            className="animate-spin"
+                          />
+                        ) : (
+                          <Camera size={15} />
+                        )}
+
+                        {uploadingLogo
+                          ? "Uploading..."
+                          : companyLogo
+                            ? "Change Logo"
+                            : "Upload Logo"}
                       </button>
                     </div>
                   </div>
@@ -611,7 +720,6 @@ function PreferenceItem({ title, description, enabled, onChange }) {
     <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-100 p-4">
       <div>
         <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
-
         <p className="mt-1 text-xs text-slate-500">{description}</p>
       </div>
 
