@@ -16,6 +16,7 @@ import {
   XCircle,
   CalendarDays,
   MessageSquare,
+  Send,
   UserRound,
   LoaderCircle,
   AlertCircle,
@@ -60,6 +61,8 @@ const CandidateDetails = () => {
   const [application, setApplication] = useState(null);
   const [loading, setLoading] = useState(true);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [feedbackMessage, setFeedbackMessage] = useState("");
+  const [submittingFeedback, setSubmittingFeedback] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
@@ -118,6 +121,57 @@ const CandidateDetails = () => {
       );
     } finally {
       setUpdatingStatus(false);
+    }
+  };
+
+  const handleSubmitFeedback = async (event) => {
+    event.preventDefault();
+
+    const message = feedbackMessage.trim();
+
+    if (!message) {
+      setError("Please write feedback before submitting.");
+      return;
+    }
+
+    if (message.length > 2000) {
+      setError("Feedback cannot exceed 2000 characters.");
+      return;
+    }
+
+    if (!application?._id || submittingFeedback) return;
+
+    try {
+      setSubmittingFeedback(true);
+      setError("");
+      setSuccessMessage("");
+
+      const response = await api.post(
+        `/applications/${application._id}/feedback`,
+        { message }
+      );
+
+      // Use the updated application returned by the API when available.
+      if (response.data.application) {
+        setApplication(response.data.application);
+      } else {
+        // Fallback: refresh the application so the populated recruiter name
+        // and saved feedback are displayed from the server.
+        const refreshed = await api.get(`/applications/${application._id}`);
+        setApplication(refreshed.data.application);
+      }
+
+      setFeedbackMessage("");
+      setSuccessMessage(
+        response.data.message || "Feedback submitted successfully."
+      );
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          "Unable to submit feedback. Please try again."
+      );
+    } finally {
+      setSubmittingFeedback(false);
     }
   };
 
@@ -647,7 +701,111 @@ const CandidateDetails = () => {
               )}
             </section>
 
-            {/* Message */}
+            {/* Recruiter feedback */}
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="flex items-center gap-3">
+                <MessageSquare className="text-blue-600" size={21} />
+                <div>
+                  <h2 className="font-bold text-slate-900">
+                    Candidate Feedback
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Share feedback that the candidate can view in their application.
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={handleSubmitFeedback} className="mt-5">
+                <label
+                  htmlFor="candidate-feedback"
+                  className="mb-2 block text-sm font-semibold text-slate-700"
+                >
+                  Write feedback
+                </label>
+
+                <textarea
+                  id="candidate-feedback"
+                  value={feedbackMessage}
+                  onChange={(event) => setFeedbackMessage(event.target.value)}
+                  maxLength={2000}
+                  rows={5}
+                  placeholder="Write constructive feedback about the candidate's application, skills, or interview readiness..."
+                  className="w-full resize-y rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm leading-6 text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-50"
+                />
+
+                <div className="mt-2 flex items-center justify-between gap-3">
+                  <span className="text-xs text-slate-400">
+                    {feedbackMessage.length}/2000 characters
+                  </span>
+
+                  <button
+                    type="submit"
+                    disabled={submittingFeedback || !feedbackMessage.trim()}
+                    className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {submittingFeedback ? (
+                      <LoaderCircle size={16} className="animate-spin" />
+                    ) : (
+                      <Send size={16} />
+                    )}
+                    {submittingFeedback ? "Submitting..." : "Submit Feedback"}
+                  </button>
+                </div>
+              </form>
+
+              <div className="mt-7 border-t border-slate-100 pt-5">
+                <h3 className="text-sm font-bold text-slate-800">
+                  Previous feedback
+                </h3>
+
+                {Array.isArray(application?.recruiterFeedback) &&
+                application.recruiterFeedback.length > 0 ? (
+                  <div className="mt-4 space-y-4">
+                    {[...application.recruiterFeedback]
+                      .sort(
+                        (a, b) =>
+                          new Date(b.createdAt || 0) -
+                          new Date(a.createdAt || 0)
+                      )
+                      .map((feedback, index) => (
+                        <div
+                          key={feedback._id || `${feedback.createdAt}-${index}`}
+                          className="rounded-xl bg-slate-50 p-4"
+                        >
+                          <p className="whitespace-pre-line text-sm leading-6 text-slate-700">
+                            {feedback.message}
+                          </p>
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                            <span className="font-semibold text-slate-600">
+                              {feedback.recruiter?.name || "Recruiter"}
+                            </span>
+                            <span>
+                              {feedback.createdAt
+                                ? new Date(feedback.createdAt).toLocaleString(
+                                    "en-IN",
+                                    {
+                                      day: "numeric",
+                                      month: "short",
+                                      year: "numeric",
+                                      hour: "numeric",
+                                      minute: "2-digit",
+                                    }
+                                  )
+                                : "Date not available"}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                ) : (
+                  <p className="mt-3 text-sm leading-6 text-slate-500">
+                    No feedback has been submitted for this candidate yet.
+                  </p>
+                )}
+              </div>
+            </section>
+
+            {/* Messaging placeholder */}
             <section className="rounded-3xl border border-blue-100 bg-blue-50 p-6">
               <div className="flex items-center gap-3">
                 <MessageSquare className="text-blue-600" size={21} />
@@ -657,7 +815,7 @@ const CandidateDetails = () => {
               </div>
 
               <p className="mt-3 text-sm leading-6 text-blue-700">
-                Messaging will be connected when we implement the recruiter
+                Direct messaging will be connected when we implement the recruiter
                 messaging module.
               </p>
             </section>

@@ -15,6 +15,10 @@ const statusHistorySchema = new mongoose.Schema(
       ],
       required: true,
     },
+    changedAt: {
+      type: Date,
+      default: Date.now,
+    },
     changedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -23,10 +27,7 @@ const statusHistorySchema = new mongoose.Schema(
     note: {
       type: String,
       default: "",
-    },
-    changedAt: {
-      type: Date,
-      default: Date.now,
+      trim: true,
     },
   },
   { _id: false }
@@ -36,20 +37,20 @@ const recruiterFeedbackSchema = new mongoose.Schema(
   {
     message: {
       type: String,
-      default: "",
-      maxlength: 3000,
+      required: true,
+      trim: true,
+      maxlength: 2000,
     },
-    updatedBy: {
+    recruiter: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      default: null,
+      required: true,
     },
-    updatedAt: {
+    createdAt: {
       type: Date,
-      default: null,
+      default: Date.now,
     },
-  },
-  { _id: false }
+  }
 );
 
 const applicationSchema = new mongoose.Schema(
@@ -100,12 +101,8 @@ const applicationSchema = new mongoose.Schema(
     },
 
     recruiterFeedback: {
-      type: recruiterFeedbackSchema,
-      default: () => ({
-        message: "",
-        updatedBy: null,
-        updatedAt: null,
-      }),
+      type: [recruiterFeedbackSchema],
+      default: [],
     },
   },
   { timestamps: true }

@@ -1,6 +1,6 @@
 
-import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   BriefcaseBusiness,
@@ -15,128 +15,139 @@ import {
   XCircle,
   LoaderCircle,
   AlertCircle,
-} from 'lucide-react'
-import api from '../api/axios'
-
-const progressStages = [
-  {
-    status: 'Pending',
-    title: 'Application submitted',
-    description: 'Your application has been successfully submitted.',
-  },
-  {
-    status: 'Reviewed',
-    title: 'Application under review',
-    description: 'Your application has been reviewed by the recruitment team.',
-  },
-  {
-    status: 'Shortlisted',
-    title: 'Shortlisted',
-    description: 'Your profile has been shortlisted for the next stage.',
-  },
-  {
-    status: 'Accepted',
-    title: 'Application accepted',
-    description: 'The employer has accepted your application.',
-  },
-]
+  History,
+  UserRound,
+} from "lucide-react";
+import api from "../api/axios";
 
 const statusStyles = {
-  Pending: 'bg-blue-50 text-blue-700',
-  Reviewed: 'bg-amber-50 text-amber-700',
-  Shortlisted: 'bg-purple-50 text-purple-700',
-  Accepted: 'bg-green-50 text-green-700',
-  Rejected: 'bg-red-50 text-red-700',
-  Withdrawn: 'bg-slate-100 text-slate-600',
-}
+  Pending: "bg-blue-50 text-blue-700",
+  Reviewed: "bg-amber-50 text-amber-700",
+  Shortlisted: "bg-purple-50 text-purple-700",
+  Accepted: "bg-green-50 text-green-700",
+  Rejected: "bg-red-50 text-red-700",
+  Withdrawn: "bg-slate-100 text-slate-600",
+};
+
+const statusDescriptions = {
+  Pending: "Your application has been submitted successfully.",
+  Reviewed: "The recruitment team has reviewed your application.",
+  Shortlisted: "Your profile has been shortlisted for the next stage.",
+  Accepted: "The employer has accepted your application.",
+  Rejected: "The employer has decided not to proceed with your application.",
+  Withdrawn: "This application has been withdrawn.",
+};
 
 const formatDate = (date) => {
-  if (!date) return 'Not available'
+  if (!date) return "Not available";
 
-  const parsedDate = new Date(date)
+  const parsedDate = new Date(date);
 
   if (Number.isNaN(parsedDate.getTime())) {
-    return 'Not available'
+    return "Not available";
   }
 
-  return parsedDate.toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  })
-}
+  return parsedDate.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+};
+
+const formatDateTime = (date) => {
+  if (!date) return "Date not available";
+
+  const parsedDate = new Date(date);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return "Date not available";
+  }
+
+  return parsedDate.toLocaleString("en-IN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+};
 
 function ApplicationDetails() {
-  const { id } = useParams()
+  const { id } = useParams();
 
-  const [application, setApplication] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [withdrawing, setWithdrawing] = useState(false)
+  const [application, setApplication] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [withdrawing, setWithdrawing] = useState(false);
 
   const fetchApplication = async () => {
     try {
-      setLoading(true)
-      setError('')
+      setLoading(true);
+      setError("");
 
-      const { data } = await api.get(`/applications/${id}`)
+      const { data } = await api.get(`/applications/${id}`);
 
-      setApplication(data.application)
+      setApplication(data.application);
     } catch (err) {
       setError(
         err.response?.data?.message ||
-          'Unable to load application details. Please try again.'
-      )
+          "Unable to load application details. Please try again."
+      );
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
-  }
+  };
 
   useEffect(() => {
-    fetchApplication()
-  }, [id])
+    fetchApplication();
+  }, [id]);
 
   const handleWithdraw = async () => {
     const confirmed = window.confirm(
-      'Are you sure you want to withdraw this application?'
-    )
+      "Are you sure you want to withdraw this application?"
+    );
 
-    if (!confirmed) return
+    if (!confirmed) return;
 
     try {
-      setWithdrawing(true)
+      setWithdrawing(true);
 
       const { data } = await api.patch(
         `/applications/${id}/withdraw`
-      )
+      );
 
       setApplication((previous) => ({
         ...previous,
         ...data.application,
-      }))
+      }));
 
-      alert(data.message || 'Application withdrawn successfully.')
+      window.alert(
+        data.message || "Application withdrawn successfully."
+      );
     } catch (err) {
-      alert(
+      window.alert(
         err.response?.data?.message ||
-          'Unable to withdraw your application.'
-      )
+          "Unable to withdraw your application."
+      );
     } finally {
-      setWithdrawing(false)
+      setWithdrawing(false);
     }
-  }
+  };
 
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
         <div className="text-center">
-          <LoaderCircle className="mx-auto animate-spin text-blue-600" size={38} />
+          <LoaderCircle
+            className="mx-auto animate-spin text-blue-600"
+            size={38}
+          />
           <p className="mt-4 text-sm font-medium text-slate-500">
             Loading application details...
           </p>
         </div>
       </div>
-    )
+    );
   }
 
   if (error || !application) {
@@ -152,7 +163,7 @@ function ApplicationDetails() {
           </h2>
 
           <p className="mt-2 text-sm leading-6 text-slate-500">
-            {error || 'We could not find this application.'}
+            {error || "We could not find this application."}
           </p>
 
           <Link
@@ -164,36 +175,51 @@ function ApplicationDetails() {
           </Link>
         </div>
       </div>
-    )
+    );
   }
 
   const job =
-    application.job && typeof application.job === 'object'
+    application.job && typeof application.job === "object"
       ? application.job
-      : {}
+      : {};
 
-  const status = application.status || 'Pending'
+  const status = application.status || "Pending";
 
-  const statusIndex = progressStages.findIndex(
-    (stage) => stage.status === status
-  )
-
-  const isTerminal = ['Rejected', 'Withdrawn'].includes(status)
+  const isTerminal = ["Rejected", "Withdrawn"].includes(status);
 
   const canWithdraw = ![
-    'Accepted',
-    'Rejected',
-    'Withdrawn',
-  ].includes(status)
+    "Accepted",
+    "Rejected",
+    "Withdrawn",
+  ].includes(status);
 
   const appliedDate = formatDate(
     application.appliedAt || application.createdAt
-  )
+  );
+
+  // Use actual recorded history. Older applications may not have history.
+  const statusHistory =
+    application.statusHistory?.length > 0
+      ? [...application.statusHistory].sort(
+          (a, b) =>
+            new Date(a.changedAt || 0) -
+            new Date(b.changedAt || 0)
+        )
+      : [
+          {
+            status: "Pending",
+            changedAt:
+              application.appliedAt || application.createdAt,
+            note: "Application submitted.",
+            changedBy: null,
+          },
+        ];
+
+  const feedback = application.recruiterFeedback || [];
 
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-6xl">
-
         <Link
           to="/my-applications"
           className="mb-7 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 transition hover:text-blue-600"
@@ -211,22 +237,23 @@ function ApplicationDetails() {
             </div>
 
             <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
-              {job.title || 'Job title unavailable'}
+              {job.title || "Job title unavailable"}
             </h1>
 
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-500">
               <span className="flex items-center gap-2">
                 <Building2 size={16} />
-                {job.company || 'Company unavailable'}
+                {job.company || "Company unavailable"}
               </span>
 
               <span className="flex items-center gap-2">
                 <MapPin size={16} />
-                {job.location || 'Location not specified'}
+                {job.location || "Location not specified"}
               </span>
 
               <span>
-                {job.employmentType || 'Employment type not specified'}
+                {job.employmentType ||
+                  "Employment type not specified"}
               </span>
             </div>
           </div>
@@ -238,7 +265,8 @@ function ApplicationDetails() {
 
             <span
               className={`mt-2 inline-flex rounded-full px-3 py-1.5 text-sm font-bold ${
-                statusStyles[status] || 'bg-slate-100 text-slate-700'
+                statusStyles[status] ||
+                "bg-slate-100 text-slate-700"
               }`}
             >
               {status}
@@ -247,120 +275,187 @@ function ApplicationDetails() {
         </div>
 
         <div className="grid gap-7 lg:grid-cols-3">
-
           <div className="space-y-7 lg:col-span-2">
-
-            {/* Application Progress */}
+            {/* Actual Application Timeline */}
             <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-              <h2 className="text-xl font-bold text-slate-900">
-                Application Progress
-              </h2>
+              <div className="flex items-center gap-3">
+                <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
+                  <History size={21} />
+                </div>
 
-              <p className="mt-2 text-sm text-slate-500">
-                Track the current stage of your recruitment journey.
-              </p>
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900">
+                    Application Timeline
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Track every recorded update to your application.
+                  </p>
+                </div>
+              </div>
 
               {isTerminal && (
                 <div
                   className={`mt-6 flex items-start gap-3 rounded-2xl p-4 ${
-                    status === 'Rejected'
-                      ? 'bg-red-50 text-red-700'
-                      : 'bg-slate-100 text-slate-700'
+                    status === "Rejected"
+                      ? "bg-red-50 text-red-700"
+                      : "bg-slate-100 text-slate-700"
                   }`}
                 >
-                  {status === 'Rejected' ? (
+                  {status === "Rejected" ? (
                     <XCircle size={21} className="mt-0.5 shrink-0" />
                   ) : (
-                    <AlertCircle size={21} className="mt-0.5 shrink-0" />
+                    <AlertCircle
+                      size={21}
+                      className="mt-0.5 shrink-0"
+                    />
                   )}
 
                   <div>
                     <p className="font-semibold">
-                      {status === 'Rejected'
-                        ? 'Application rejected'
-                        : 'Application withdrawn'}
+                      {status === "Rejected"
+                        ? "Application rejected"
+                        : "Application withdrawn"}
                     </p>
 
                     <p className="mt-1 text-sm">
-                      {status === 'Rejected'
-                        ? 'The employer has marked this application as rejected.'
-                        : 'You have withdrawn this application.'}
+                      {statusDescriptions[status]}
                     </p>
                   </div>
                 </div>
               )}
 
-              <div className="mt-8 space-y-7">
-                {progressStages.map((stage, index) => {
-                  const completed =
-                    !isTerminal && statusIndex >= index
+              <div className="mt-8 space-y-0">
+                {statusHistory.map((entry, index) => {
+                  const isLatest = index === statusHistory.length - 1;
 
-                  const current =
-                    !isTerminal && statusIndex === index
+                  const entryStatus = entry.status || "Pending";
 
                   return (
                     <div
-                      key={stage.status}
+                      key={`${entryStatus}-${index}`}
                       className="relative flex gap-4"
                     >
-                      {index !== progressStages.length - 1 && (
-                        <div
-                          className={`absolute left-[15px] top-9 h-full w-0.5 ${
-                            completed && statusIndex > index
-                              ? 'bg-green-300'
-                              : 'bg-slate-200'
-                          }`}
-                        />
+                      {index !== statusHistory.length - 1 && (
+                        <div className="absolute left-[15px] top-9 h-full w-0.5 bg-blue-100" />
                       )}
 
-                      <div
-                        className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-                          completed
-                            ? 'bg-green-100 text-green-600'
-                            : 'bg-slate-100 text-slate-400'
-                        }`}
-                      >
-                        {completed ? (
+                      <div className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-600">
+                        {isLatest ? (
                           <CheckCircle2 size={19} />
                         ) : (
-                          <Clock3 size={18} />
+                          <CheckCircle2 size={18} />
                         )}
                       </div>
 
-                      <div className="flex-1 pb-1">
-                        <div className="flex flex-col justify-between gap-1 sm:flex-row">
-                          <h3
-                            className={`font-semibold ${
-                              current
-                                ? 'text-blue-700'
-                                : 'text-slate-800'
-                            }`}
-                          >
-                            {stage.title}
-                            {current && ' (Current stage)'}
-                          </h3>
+                      <div className="flex-1 pb-8">
+                        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
+                          <div>
+                            <h3 className="font-semibold text-slate-900">
+                              {entryStatus}
+                              {isLatest && (
+                                <span className="ml-2 text-xs font-medium text-blue-600">
+                                  Latest update
+                                </span>
+                              )}
+                            </h3>
 
-                          {index === 0 && (
-                            <span className="text-xs text-slate-400">
-                              {appliedDate}
-                            </span>
-                          )}
+                            <p className="mt-1 text-sm text-slate-500">
+                              {entry.note?.trim() ||
+                                statusDescriptions[entryStatus] ||
+                                "Application status updated."}
+                            </p>
+
+                            {entry.changedBy?.name && (
+                              <p className="mt-2 text-xs text-slate-400">
+                                Updated by {entry.changedBy.name}
+                              </p>
+                            )}
+                          </div>
+
+                          <span className="flex shrink-0 items-center gap-1.5 text-xs text-slate-400">
+                            <Clock3 size={14} />
+                            {formatDateTime(entry.changedAt)}
+                          </span>
                         </div>
-
-                        <p className="mt-1 text-sm text-slate-500">
-                          {stage.description}
-                        </p>
                       </div>
                     </div>
-                  )
+                  );
                 })}
               </div>
 
-              <p className="mt-7 rounded-xl bg-slate-50 p-4 text-xs leading-5 text-slate-500">
-                This progress indicator reflects your application's current
-                status. Individual stage dates are not available in the
-                current application records.
-              </p>
+              {!application.statusHistory?.length && (
+                <p className="rounded-xl bg-amber-50 p-4 text-xs leading-5 text-amber-700">
+                  This application was created before status history
+                  tracking was enabled. Only its original submission
+                  date is available.
+                </p>
+              )}
+            </section>
+
+            {/* Recruiter Feedback */}
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+              <div className="flex items-center gap-3">
+                <div className="rounded-xl bg-purple-50 p-3 text-purple-600">
+                  <MessageSquare size={21} />
+                </div>
+
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900">
+                    Recruiter Feedback
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Feedback shared by the recruitment team.
+                  </p>
+                </div>
+              </div>
+
+              {feedback.length > 0 ? (
+                <div className="mt-6 space-y-4">
+                  {feedback.map((item, index) => (
+                    <div
+                      key={item._id || index}
+                      className="rounded-2xl border border-slate-100 bg-slate-50 p-5"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-purple-100 text-purple-600">
+                          <UserRound size={19} />
+                        </div>
+
+                        <div>
+                          <p className="text-sm font-semibold text-slate-800">
+                            {item.recruiter?.name ||
+                              "Recruitment Team"}
+                          </p>
+
+                          <p className="text-xs text-slate-400">
+                            {formatDateTime(item.createdAt)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-slate-600">
+                        {item.message}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="mt-6 rounded-2xl bg-slate-50 p-6 text-center">
+                  <MessageSquare
+                    size={26}
+                    className="mx-auto text-slate-300"
+                  />
+
+                  <p className="mt-3 text-sm font-semibold text-slate-700">
+                    No feedback yet
+                  </p>
+
+                  <p className="mt-1 text-sm text-slate-500">
+                    Recruiter feedback will appear here when it is
+                    shared with you.
+                  </p>
+                </div>
+              )}
             </section>
 
             {/* Submitted Cover Letter */}
@@ -386,7 +481,7 @@ function ApplicationDetails() {
               )}
             </section>
 
-            {/* Resume */}
+            {/* Submitted Resume */}
             <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div className="flex items-center gap-3">
@@ -459,7 +554,7 @@ function ApplicationDetails() {
                   </p>
 
                   <p className="mt-1 font-semibold text-slate-800">
-                    {job.salary || 'Not disclosed'}
+                    {job.salary || "Not disclosed"}
                   </p>
                 </div>
 
@@ -469,7 +564,7 @@ function ApplicationDetails() {
                   </p>
 
                   <p className="mt-1 font-semibold text-slate-800">
-                    {job.experienceLevel || 'Not specified'}
+                    {job.experienceLevel || "Not specified"}
                   </p>
                 </div>
 
@@ -479,7 +574,7 @@ function ApplicationDetails() {
                   </p>
 
                   <p className="mt-1 font-semibold text-slate-800">
-                    {job.workMode || 'Not specified'}
+                    {job.workMode || "Not specified"}
                   </p>
                 </div>
               </div>
@@ -500,11 +595,14 @@ function ApplicationDetails() {
                 >
                   {withdrawing ? (
                     <>
-                      <LoaderCircle size={17} className="animate-spin" />
+                      <LoaderCircle
+                        size={17}
+                        className="animate-spin"
+                      />
                       Withdrawing...
                     </>
                   ) : (
-                    'Withdraw Application'
+                    "Withdraw Application"
                   )}
                 </button>
               )}
@@ -517,11 +615,10 @@ function ApplicationDetails() {
               </Link>
             </section>
           </aside>
-
         </div>
       </div>
     </div>
-  )
+  );
 }
 
-export default ApplicationDetails
+export default ApplicationDetails;
