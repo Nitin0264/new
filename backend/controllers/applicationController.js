@@ -3,6 +3,14 @@ import mongoose from "mongoose";
 import Application from "../models/application.js";
 import Job from "../models/job.js";
 
+const allowedStatuses = [
+  "Pending",
+  "Reviewed",
+  "Shortlisted",
+  "Rejected",
+  "Accepted",
+];
+
 // Apply for a job
 export const applyToJob = async (req, res) => {
   try {
@@ -52,6 +60,15 @@ export const applyToJob = async (req, res) => {
       applicant: req.user._id,
       coverLetter: coverLetter || "",
       resumeUrl: resumeUrl || "",
+      status: "Pending",
+      statusHistory: [
+        {
+          status: "Pending",
+          changedBy: req.user._id,
+          note: "Application submitted.",
+          changedAt: new Date(),
+        },
+      ],
     });
 
     return res.status(201).json({
@@ -115,7 +132,8 @@ export const getApplicationDetails = async (req, res) => {
 
     const application = await Application.findById(applicationId)
       .populate("job")
-      .populate("applicant", "-password");
+      .populate("applicant", "-password")
+      .populate("statusHistory.changedBy", "name");
 
     if (!application || !application.job || !application.applicant) {
       return res.status(404).json({
@@ -208,15 +226,7 @@ export const getApplicationsForJob = async (req, res) => {
 export const updateApplicationStatus = async (req, res) => {
   try {
     const { applicationId } = req.params;
-    const { status } = req.body;
-
-    const allowedStatuses = [
-      "Pending",
-      "Reviewed",
-      "Shortlisted",
-      "Rejected",
-      "Accepted",
-    ];
+    const { status, note = "" } = req.body;
 
     if (!mongoose.Types.ObjectId.isValid(applicationId)) {
       return res.status(400).json({
@@ -259,7 +269,35 @@ export const updateApplicationStatus = async (req, res) => {
       });
     }
 
+    if (application.status === status) {
+      return res.status(200).json({
+        success: true,
+        message: "Application already has this status.",
+        application,
+      });
+    }
+
+    // Preserve a starting history entry for older applications.
+    if (!application.statusHistory?.length) {
+      application.statusHistory = [
+        {
+          status: application.status || "Pending",
+          changedBy: null,
+          note: "Application submitted.",
+          changedAt: application.appliedAt || application.createdAt || new Date(),
+        },
+      ];
+    }
+
     application.status = status;
+
+    application.statusHistory.push({
+      status,
+      changedBy: req.user._id,
+      note: String(note).trim().slice(0, 1000),
+      changedAt: new Date(),
+    });
+
     await application.save();
 
     return res.status(200).json({
@@ -273,6 +311,76 @@ export const updateApplicationStatus = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to update application status.",
+    });
+  }
+};
+
+// Update recruiter feedback (job owner or admin only)
+export const updateRecruiterFeedback = async (req, res) => {
+  try {
+    const { applicationId } = req.params;
+    const { message } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(applicationId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid application ID.",
+      });
+    }
+
+    if (typeof message !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Feedback message must be text.",
+      });
+    }
+
+    if (message.length > 3000) {
+      return res.status(400).json({
+        success: false,
+        message: "Feedback cannot exceed 3000 characters.",
+      });
+    }
+
+    const application = await Application.findById(applicationId)
+      .populate("job");
+
+    if (!application || !application.job) {
+      return res.status(404).json({
+        success: false,
+        message: "Application not found.",
+      });
+    }
+
+    const isOwner =
+      application.job.postedBy.toString() === req.user._id.toString();
+
+    if (!isOwner && req.user.role !== "admin") {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to update recruiter feedback.",
+      });
+    }
+
+    application.recruiterFeedback = {
+      message: message.trim(),
+      updatedBy: req.user._id,
+      updatedAt: new Date(),
+    };
+
+    await application.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Recruiter feedback saved successfully.",
+      recruiterFeedback: application.recruiterFeedback,
+    });
+  } catch (error) {
+    console.error("Update recruiter feedback error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to save recruiter feedback.",
     });
   }
 };
@@ -308,7 +416,26 @@ export const withdrawApplication = async (req, res) => {
       });
     }
 
+    if (!application.statusHistory?.length) {
+      application.statusHistory = [
+        {
+          status: application.status || "Pending",
+          changedBy: null,
+          note: "Application submitted.",
+          changedAt: application.appliedAt || application.createdAt || new Date(),
+        },
+      ];
+    }
+
     application.status = "Withdrawn";
+
+    application.statusHistory.push({
+      status: "Withdrawn",
+      changedBy: req.user._id,
+      note: "Application withdrawn by applicant.",
+      changedAt: new Date(),
+    });
+
     await application.save();
 
     return res.status(200).json({

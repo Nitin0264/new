@@ -7,6 +7,7 @@ import {
   getApplicationDetails,
   getApplicationsForJob,
   updateApplicationStatus,
+  updateRecruiterFeedback,
   withdrawApplication,
 } from "../controllers/applicationController.js";
 
@@ -52,8 +53,14 @@ router.patch(
   updateApplicationStatus
 );
 
+router.patch(
+  "/:applicationId/feedback",
+  authorizeRoles("recruiter", "admin"),
+  updateRecruiterFeedback
+);
+
 // Application details: applicant, recruiter, or admin
-// Keep this after the more specific GET routes above.
+// Keep this after the more specific routes above.
 router.get(
   "/:applicationId",
   authorizeRoles("job_seeker", "recruiter", "admin"),

@@ -1,6 +1,57 @@
 
 import mongoose from "mongoose";
 
+const statusHistorySchema = new mongoose.Schema(
+  {
+    status: {
+      type: String,
+      enum: [
+        "Pending",
+        "Reviewed",
+        "Shortlisted",
+        "Rejected",
+        "Accepted",
+        "Withdrawn",
+      ],
+      required: true,
+    },
+    changedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    note: {
+      type: String,
+      default: "",
+    },
+    changedAt: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  { _id: false }
+);
+
+const recruiterFeedbackSchema = new mongoose.Schema(
+  {
+    message: {
+      type: String,
+      default: "",
+      maxlength: 3000,
+    },
+    updatedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    updatedAt: {
+      type: Date,
+      default: null,
+    },
+  },
+  { _id: false }
+);
+
 const applicationSchema = new mongoose.Schema(
   {
     job: {
@@ -41,6 +92,20 @@ const applicationSchema = new mongoose.Schema(
     appliedAt: {
       type: Date,
       default: Date.now,
+    },
+
+    statusHistory: {
+      type: [statusHistorySchema],
+      default: [],
+    },
+
+    recruiterFeedback: {
+      type: recruiterFeedbackSchema,
+      default: () => ({
+        message: "",
+        updatedBy: null,
+        updatedAt: null,
+      }),
     },
   },
   { timestamps: true }
