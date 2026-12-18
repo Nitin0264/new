@@ -1,7 +1,17 @@
-
 import mongoose from "mongoose";
 import Application from "../models/application.js";
 import Job from "../models/job.js";
+import Notification from "../models/notification.js";
+
+// Notifications must not cause the main application action to fail.
+const createNotificationSafely = async (notificationData) => {
+  try {
+    if (!notificationData.recipient) return;
+    await Notification.create(notificationData);
+  } catch (error) {
+    console.error("Create application notification error:", error);
+  }
+};
 
 // Apply for a job
 export const applyToJob = async (req, res) => {
@@ -61,6 +71,15 @@ export const applyToJob = async (req, res) => {
           note: "Application submitted.",
         },
       ],
+    });
+
+    await createNotificationSafely({
+      recipient: job.postedBy,
+      type: "application",
+      title: "New job application",
+      message: `${req.user.name || "A candidate"} applied for ${job.title}.`,
+      link: `/recruiter/applications/${application._id}`,
+      relatedApplication: application._id,
     });
 
     return res.status(201).json({
@@ -277,7 +296,9 @@ export const updateApplicationStatus = async (req, res) => {
       });
     }
 
-    if (application.status !== status) {
+    const statusChanged = application.status !== status;
+
+    if (statusChanged) {
       application.status = status;
 
       if (!application.statusHistory) {
@@ -292,14 +313,30 @@ export const updateApplicationStatus = async (req, res) => {
       });
 
       await application.save();
+
+      const statusMessages = {
+        Pending: "Your application is now pending review.",
+        Reviewed: "Your application has been reviewed by the hiring team.",
+        Shortlisted: "Congratulations! Your application has been shortlisted.",
+        Rejected: "The hiring team has updated your application status to rejected.",
+        Accepted: "Congratulations! Your application has been accepted.",
+      };
+
+      await createNotificationSafely({
+        recipient: application.applicant,
+        type: "application",
+        title: `Application ${status.toLowerCase()}`,
+        message: `${statusMessages[status]} Job: ${application.job.title}.`,
+        link: `/applications/${application._id}`,
+        relatedApplication: application._id,
+      });
     }
 
     return res.status(200).json({
       success: true,
-      message:
-        application.status === status
-          ? "Application status updated successfully."
-          : "Application status update completed.",
+      message: statusChanged
+        ? "Application status updated successfully."
+        : "Application already has this status.",
       application,
     });
   } catch (error) {
@@ -369,6 +406,15 @@ export const addRecruiterFeedback = async (req, res) => {
       "name"
     );
 
+    await createNotificationSafely({
+      recipient: application.applicant,
+      type: "feedback",
+      title: "New recruiter feedback",
+      message: `The hiring team shared feedback on your application for ${application.job.title}.`,
+      link: `/applications/${application._id}`,
+      relatedApplication: application._id,
+    });
+
     return res.status(201).json({
       success: true,
       message: "Recruiter feedback added successfully.",
@@ -399,7 +445,7 @@ export const withdrawApplication = async (req, res) => {
     const application = await Application.findOne({
       _id: applicationId,
       applicant: req.user._id,
-    });
+    }).populate("job");
 
     if (!application) {
       return res.status(404).json({
@@ -429,6 +475,17 @@ export const withdrawApplication = async (req, res) => {
     });
 
     await application.save();
+
+    if (application.job?.postedBy) {
+      await createNotificationSafely({
+        recipient: application.job.postedBy,
+        type: "application",
+        title: "Application withdrawn",
+        message: `${req.user.name || "A candidate"} withdrew their application for ${application.job.title}.`,
+        link: `/recruiter/applications/${application._id}`,
+        relatedApplication: application._id,
+      });
+    }
 
     return res.status(200).json({
       success: true,

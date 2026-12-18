@@ -1,4 +1,3 @@
-
 import express from "express";
 
 import {
@@ -7,7 +6,7 @@ import {
   getApplicationDetails,
   getApplicationsForJob,
   updateApplicationStatus,
-  updateRecruiterFeedback,
+  addRecruiterFeedback,
   withdrawApplication,
 } from "../controllers/applicationController.js";
 
@@ -18,15 +17,11 @@ import {
 
 const router = express.Router();
 
-// All application routes require authentication
+// All application routes require authentication.
 router.use(protect);
 
-// Job seeker routes
-router.post(
-  "/:jobId",
-  authorizeRoles("job_seeker"),
-  applyToJob
-);
+// Job seeker routes.
+router.post("/:jobId", authorizeRoles("job_seeker"), applyToJob);
 
 router.get(
   "/my-applications",
@@ -40,7 +35,7 @@ router.patch(
   withdrawApplication
 );
 
-// Recruiter and admin routes
+// Recruiter and admin routes.
 router.get(
   "/job/:jobId",
   authorizeRoles("recruiter", "admin"),
@@ -53,13 +48,13 @@ router.patch(
   updateApplicationStatus
 );
 
-router.patch(
+router.post(
   "/:applicationId/feedback",
   authorizeRoles("recruiter", "admin"),
-  updateRecruiterFeedback
+  addRecruiterFeedback
 );
 
-// Application details: applicant, recruiter, or admin
+// Application details: applicant, recruiter, or admin.
 // Keep this after the more specific routes above.
 router.get(
   "/:applicationId",
