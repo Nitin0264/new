@@ -1,8 +1,8 @@
-
 import express from "express";
 
 import {
   getJobs,
+  getRecommendedJobs,
   getMyJobs,
   getJobById,
   createJob,
@@ -19,6 +19,14 @@ const router = express.Router();
 
 // Public routes
 router.get("/", getJobs);
+
+// Personalized recommendations
+router.get(
+  "/recommended",
+  protect,
+  authorizeRoles("job_seeker"),
+  getRecommendedJobs
+);
 
 // Recruiter and admin routes
 router.get(

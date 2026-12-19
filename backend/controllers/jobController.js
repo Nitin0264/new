@@ -1,7 +1,152 @@
-
 import mongoose from "mongoose";
 import Job from "../models/job.js";
 import Application from "../models/application.js";
+
+// Helpers for recommendation matching
+const normalize = (value) =>
+  String(value || "").trim().toLowerCase();
+
+const normalizeArray = (value) => {
+  if (!Array.isArray(value)) return [];
+
+  return value
+    .map((item) => normalize(item))
+    .filter(Boolean);
+};
+
+const getExperienceRank = (value) => {
+  const level = normalize(value);
+
+  if (level.includes("fresher") || level.includes("entry")) return 0;
+  if (level.includes("less than 1")) return 1;
+  if (level.includes("1-2") || level.includes("1 to 2")) return 2;
+  if (level.includes("3-5") || level.includes("3 to 5")) return 3;
+  if (level.includes("5-8") || level.includes("5 to 8")) return 4;
+  if (level.includes("8+")) return 5;
+
+  return null;
+};
+
+const calculateJobMatch = (profile, job) => {
+  const profileSkills = normalizeArray(profile.skills);
+  const jobSkills = normalizeArray(job.skills);
+  const preferredRoles = normalizeArray(profile.preferredJobRoles);
+  const preferredLocations = normalizeArray(profile.preferredLocations);
+
+  let totalWeight = 0;
+  let earnedScore = 0;
+  const reasons = [];
+
+  // 1. Skills matching: 50%
+  if (profileSkills.length > 0) {
+    totalWeight += 50;
+
+    const matchedSkills = profileSkills.filter((skill) =>
+      jobSkills.some(
+        (jobSkill) =>
+          jobSkill === skill ||
+          jobSkill.includes(skill) ||
+          skill.includes(jobSkill)
+      )
+    );
+
+    const skillScore =
+      jobSkills.length > 0
+        ? matchedSkills.length / Math.max(profileSkills.length, 1)
+        : 0;
+
+    earnedScore += Math.min(skillScore, 1) * 50;
+
+    if (matchedSkills.length > 0) {
+      reasons.push(
+        `${matchedSkills.length} matching skill${matchedSkills.length > 1 ? "s" : ""}`
+      );
+    }
+  }
+
+  // 2. Preferred role matching: 25%
+  if (preferredRoles.length > 0) {
+    totalWeight += 25;
+
+    const jobTitle = normalize(job.title);
+
+    const roleMatches = preferredRoles.some((role) => {
+      const roleWords = role.split(/\s+/).filter(Boolean);
+
+      return (
+        jobTitle.includes(role) ||
+        roleWords.some(
+          (word) => word.length > 2 && jobTitle.includes(word)
+        )
+      );
+    });
+
+    if (roleMatches) {
+      earnedScore += 25;
+      reasons.push("Matches your preferred job role");
+    }
+  }
+
+  // 3. Preferred location matching: 15%
+  if (preferredLocations.length > 0) {
+    totalWeight += 15;
+
+    const jobLocation = normalize(job.location);
+    const isRemote = normalize(job.workMode) === "remote";
+
+    const locationMatches = preferredLocations.some(
+      (preferredLocation) =>
+        preferredLocation === "remote"
+          ? isRemote || jobLocation.includes("remote")
+          : jobLocation.includes(preferredLocation) ||
+            preferredLocation.includes(jobLocation)
+    );
+
+    if (locationMatches) {
+      earnedScore += 15;
+      reasons.push("Matches your preferred location");
+    } else if (isRemote) {
+      // Remote opportunities can be considered location-flexible.
+      earnedScore += 7.5;
+      reasons.push("Remote opportunity");
+    }
+  }
+
+  // 4. Experience matching: 10%
+  if (profile.experienceLevel) {
+    totalWeight += 10;
+
+    const profileRank = getExperienceRank(profile.experienceLevel);
+    const jobRank = getExperienceRank(job.experienceLevel);
+
+    if (profileRank !== null && jobRank !== null) {
+      const difference = Math.abs(profileRank - jobRank);
+
+      if (difference === 0) {
+        earnedScore += 10;
+        reasons.push("Matches your experience level");
+      } else if (difference === 1) {
+        earnedScore += 6;
+        reasons.push("Close to your experience level");
+      } else if (difference === 2) {
+        earnedScore += 3;
+      }
+    } else {
+      // Neutral partial credit when experience labels are custom.
+      earnedScore += 5;
+    }
+  }
+
+  const matchPercentage =
+    totalWeight > 0
+      ? Math.round((earnedScore / totalWeight) * 100)
+      : 0;
+
+  return {
+    matchPercentage,
+    matchReasons: reasons,
+  };
+};
 
 // Get all active jobs with search and filters
 export const getJobs = async (req, res) => {
@@ -73,6 +218,56 @@ export const getJobs = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Unable to fetch jobs.",
+    });
+  }
+};
+
+// Get personalized job recommendations
+export const getRecommendedJobs = async (req, res) => {
+  try {
+    const profile = req.user;
+
+    if (!profile) {
+      return res.status(401).json({
+        success: false,
+        message: "Please log in to get job recommendations.",
+      });
+    }
+
+    const jobs = await Job.find({
+      status: "active",
+    }).lean();
+
+    const recommendations = jobs
+      .map((job) => {
+        const match = calculateJobMatch(profile, job);
+
+        return {
+          ...job,
+          matchPercentage: match.matchPercentage,
+          matchReasons: match.matchReasons,
+        };
+      })
+      .sort((a, b) => {
+        if (b.matchPercentage !== a.matchPercentage) {
+          return b.matchPercentage - a.matchPercentage;
+        }
+
+        return new Date(b.createdAt) - new Date(a.createdAt);
+      })
+      .slice(0, 10);
+
+    return res.status(200).json({
+      success: true,
+      totalRecommendations: recommendations.length,
+      recommendations,
+    });
+  } catch (error) {
+    console.error("Get recommended jobs error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to generate job recommendations.",
     });
   }
 };
