@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -23,14 +22,19 @@ const initialData = {
   name: "",
   headline: "",
   location: "",
-  education: "",
   qualification: "",
+  education: "",
+  fieldOfStudy: "",
+  startYear: "",
+  endYear: "",
   experience: "",
   skills: [],
   skillInput: "",
   preferredRole: "",
   preferredLocation: "",
   employmentType: "Full-time",
+  availability: "immediately",
+  expectedSalary: "",
 };
 
 function ProfileSetup() {
@@ -46,7 +50,7 @@ function ProfileSetup() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // Load existing user profile
+  // Load existing profile
   useEffect(() => {
     const fetchProfile = async () => {
       try {
@@ -64,15 +68,31 @@ function ProfileSetup() {
           name: user.name || "",
           headline: user.headline || "",
           location: user.location || "",
+
           qualification: educationDetails.degree || "",
           education: educationDetails.institution || "",
+          fieldOfStudy: educationDetails.fieldOfStudy || "",
+          startYear: educationDetails.startYear || "",
+          endYear: educationDetails.endYear || "",
+
           experience: user.experienceLevel || "",
+
           skills: user.skills || [],
           skillInput: "",
+
           preferredRole: (user.preferredJobRoles || []).join(", "),
+
           preferredLocation: (user.preferredLocations || []).join(", "),
+
           employmentType:
             user.preferredEmploymentTypes?.[0] || "Full-time",
+
+          availability: user.availability || "immediately",
+
+          expectedSalary:
+            user.expectedSalary > 0
+              ? String(user.expectedSalary)
+              : "",
         });
       } catch (err) {
         console.error("Profile loading error:", err);
@@ -112,7 +132,12 @@ function ProfileSetup() {
       (item) => item.toLowerCase() === skill.toLowerCase()
     );
 
-    if (alreadyExists) return;
+    if (alreadyExists) {
+      setError("This skill has already been added.");
+      return;
+    }
+
+    setError("");
 
     setFormData((previous) => ({
       ...previous,
@@ -131,9 +156,14 @@ function ProfileSetup() {
     }));
   };
 
-  // Validate current step before continuing
+  // Validate current step
   const nextStep = () => {
     if (!formRef.current?.reportValidity()) return;
+
+    if (currentStep === 2 && formData.skills.length === 0) {
+      setError("Please add at least one skill before continuing.");
+      return;
+    }
 
     setError("");
     setSuccess("");
@@ -159,41 +189,64 @@ function ProfileSetup() {
     });
   };
 
-  // Convert comma-separated text into arrays
+  // Convert comma-separated values into arrays
   const convertToArray = (value) => {
-    return value
-      .split(",")
-      .map((item) => item.trim())
-      .filter(Boolean);
+    return [
+      ...new Set(
+        value
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean)
+      ),
+    ];
   };
 
-  // Submit profile to backend
+  // Submit profile
   const handleSubmit = async (event) => {
     event.preventDefault();
 
     if (!formRef.current?.reportValidity()) return;
+
+    if (formData.skills.length === 0) {
+      setError("Please add at least one professional skill.");
+      return;
+    }
+
+    const preferredRoles = convertToArray(formData.preferredRole);
+
+    if (preferredRoles.length === 0) {
+      setError("Please enter at least one preferred job role.");
+      return;
+    }
 
     setSaving(true);
     setError("");
     setSuccess("");
 
     try {
-      // Fetch existing profile to preserve other education records
       const { data: profileData } = await api.get("/profile");
 
       const existingEducation = profileData.user?.education || [];
 
       const educationEntry = {
-        ...(existingEducation[0]?.toObject?.() ||
-          existingEducation[0] ||
-          {}),
+        ...(existingEducation[0] || {}),
+
         institution: formData.education.trim(),
+
         degree: formData.qualification,
+
+        fieldOfStudy: formData.fieldOfStudy.trim(),
+
+        startYear: formData.startYear,
+
+        endYear: formData.endYear,
       };
 
       const payload = {
         name: formData.name.trim(),
+
         headline: formData.headline.trim(),
+
         location: formData.location.trim(),
 
         education: [
@@ -205,9 +258,7 @@ function ProfileSetup() {
 
         skills: formData.skills,
 
-        preferredJobRoles: convertToArray(
-          formData.preferredRole
-        ),
+        preferredJobRoles: preferredRoles,
 
         preferredLocations: convertToArray(
           formData.preferredLocation
@@ -216,6 +267,10 @@ function ProfileSetup() {
         preferredEmploymentTypes: [
           formData.employmentType,
         ],
+
+        availability: formData.availability,
+
+        expectedSalary: Number(formData.expectedSalary) || 0,
       };
 
       const { data } = await api.put(
@@ -231,7 +286,6 @@ function ProfileSetup() {
 
       setSuccess("Your profile has been saved successfully!");
 
-      // Navigate to dashboard after successful save
       setTimeout(() => {
         navigate("/dashboard");
       }, 1000);
@@ -266,7 +320,6 @@ function ProfileSetup() {
     },
   ];
 
-  // Loading screen
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50">
@@ -275,6 +328,7 @@ function ProfileSetup() {
             size={38}
             className="mx-auto animate-spin text-emerald-600"
           />
+
           <p className="mt-4 text-sm font-medium text-slate-600">
             Loading your profile...
           </p>
@@ -295,6 +349,7 @@ function ProfileSetup() {
             className="flex items-center gap-2 text-xl font-extrabold text-slate-900"
           >
             <Sparkles className="text-emerald-600" />
+
             Career<span className="text-emerald-600">AI</span>
           </Link>
 
@@ -380,23 +435,25 @@ function ProfileSetup() {
           className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-9"
         >
 
-          {/* Error message */}
+          {/* Error */}
           {error && (
             <div className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
               <AlertCircle size={19} className="shrink-0" />
+
               <p>{error}</p>
             </div>
           )}
 
-          {/* Success message */}
+          {/* Success */}
           {success && (
             <div className="mb-6 flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
               <CheckCircle2 size={19} />
+
               <p>{success}</p>
             </div>
           )}
 
-          {/* STEP 1: PERSONAL */}
+          {/* STEP 1 */}
           {currentStep === 1 && (
             <section>
 
@@ -421,13 +478,14 @@ function ProfileSetup() {
                     onChange={updateField}
                     placeholder="Enter your full name"
                     required
+                    maxLength={100}
                     className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-50"
                   />
                 </div>
 
                 <div>
                   <label className="mb-2 block text-sm font-semibold text-slate-700">
-                    Professional headline
+                    Professional headline *
                   </label>
 
                   <input
@@ -435,6 +493,8 @@ function ProfileSetup() {
                     value={formData.headline}
                     onChange={updateField}
                     placeholder="e.g. MERN Stack Developer"
+                    required
+                    maxLength={150}
                     className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-50"
                   />
                 </div>
@@ -442,7 +502,8 @@ function ProfileSetup() {
                 <div>
                   <label className="mb-2 block text-sm font-semibold text-slate-700">
                     <MapPin className="mr-1 inline" size={16} />
-                    Current location
+
+                    Current location *
                   </label>
 
                   <input
@@ -450,6 +511,7 @@ function ProfileSetup() {
                     value={formData.location}
                     onChange={updateField}
                     placeholder="City, state or country"
+                    required
                     className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-50"
                   />
                 </div>
@@ -458,7 +520,7 @@ function ProfileSetup() {
             </section>
           )}
 
-          {/* STEP 2: PROFESSIONAL */}
+          {/* STEP 2 */}
           {currentStep === 2 && (
             <section>
 
@@ -485,14 +547,11 @@ function ProfileSetup() {
                     className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-emerald-500"
                   >
                     <option value="">Select qualification</option>
+
                     <option value="High School">High School</option>
                     <option value="Diploma">Diploma</option>
-                    <option value="Bachelor's Degree">
-                      Bachelor's Degree
-                    </option>
-                    <option value="Master's Degree">
-                      Master's Degree
-                    </option>
+                    <option value="Bachelor's Degree">Bachelor's Degree</option>
+                    <option value="Master's Degree">Master's Degree</option>
                     <option value="PhD">PhD</option>
                     <option value="Other">Other</option>
                   </select>
@@ -500,7 +559,7 @@ function ProfileSetup() {
 
                 <div>
                   <label className="mb-2 block text-sm font-semibold text-slate-700">
-                    College / institution
+                    College / institution *
                   </label>
 
                   <input
@@ -508,8 +567,61 @@ function ProfileSetup() {
                     value={formData.education}
                     onChange={updateField}
                     placeholder="Enter your college or institution name"
+                    required
                     className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-emerald-500"
                   />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-slate-700">
+                    Field of study
+                  </label>
+
+                  <input
+                    name="fieldOfStudy"
+                    value={formData.fieldOfStudy}
+                    onChange={updateField}
+                    placeholder="e.g. Computer Applications"
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+
+                  <div>
+                    <label className="mb-2 block text-sm font-semibold text-slate-700">
+                      Start year
+                    </label>
+
+                    <input
+                      name="startYear"
+                      type="number"
+                      min="1950"
+                      max="2100"
+                      value={formData.startYear}
+                      onChange={updateField}
+                      placeholder="e.g. 2022"
+                      className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-semibold text-slate-700">
+                      Graduation year
+                    </label>
+
+                    <input
+                      name="endYear"
+                      type="number"
+                      min="1950"
+                      max="2100"
+                      value={formData.endYear}
+                      onChange={updateField}
+                      placeholder="e.g. 2026"
+                      className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
                 </div>
 
                 <div>
@@ -525,9 +637,7 @@ function ProfileSetup() {
                   >
                     <option value="">Select experience</option>
                     <option value="Fresher">Fresher</option>
-                    <option value="Less than 1 year">
-                      Less than 1 year
-                    </option>
+                    <option value="Less than 1 year">Less than 1 year</option>
                     <option value="1–2 years">1–2 years</option>
                     <option value="3–5 years">3–5 years</option>
                     <option value="5+ years">5+ years</option>
@@ -536,7 +646,7 @@ function ProfileSetup() {
 
                 <div>
                   <label className="mb-2 block text-sm font-semibold text-slate-700">
-                    Skills
+                    Skills *
                   </label>
 
                   <div className="flex gap-2">
@@ -586,13 +696,19 @@ function ProfileSetup() {
 
                   </div>
 
+                  {formData.skills.length === 0 && (
+                    <p className="mt-2 text-xs text-slate-400">
+                      Add at least one skill to continue.
+                    </p>
+                  )}
+
                 </div>
 
               </div>
             </section>
           )}
 
-          {/* STEP 3: CAREER GOALS */}
+          {/* STEP 3 */}
           {currentStep === 3 && (
             <section>
 
@@ -659,6 +775,41 @@ function ProfileSetup() {
                     <option value="Internship">Internship</option>
                     <option value="Contract">Contract</option>
                     <option value="Freelance">Freelance</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-slate-700">
+                    Expected annual salary (₹)
+                  </label>
+
+                  <input
+                    name="expectedSalary"
+                    type="number"
+                    min="0"
+                    value={formData.expectedSalary}
+                    onChange={updateField}
+                    placeholder="e.g. 500000"
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-slate-700">
+                    Availability
+                  </label>
+
+                  <select
+                    name="availability"
+                    value={formData.availability}
+                    onChange={updateField}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-emerald-500"
+                  >
+                    <option value="immediately">Immediately</option>
+                    <option value="15-days">Within 15 days</option>
+                    <option value="30-days">Within 30 days</option>
+                    <option value="60-days">Within 60 days</option>
+                    <option value="not-looking">Not currently looking</option>
                   </select>
                 </div>
 

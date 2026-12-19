@@ -1,20 +1,39 @@
-
 import User from "../models/user.js";
 import cloudinary from "../config/cloudinary.js";
 
 // Calculate profile completion status
 const checkProfileCompletion = (user) => {
-  return Boolean(
+  const hasBasicInformation = Boolean(
     user.name?.trim() &&
-      user.headline?.trim() &&
-      user.location?.trim() &&
-      user.education?.length > 0 &&
-      user.skills?.length > 0 &&
-      user.preferredJobRoles?.length > 0
+    user.headline?.trim() &&
+    user.location?.trim()
+  );
+
+  const hasEducation = Boolean(
+    user.education?.some(
+      (item) =>
+        item.institution?.trim() &&
+        item.degree?.trim()
+    )
+  );
+
+  const hasSkills = Boolean(
+    user.skills?.some((skill) => skill.trim())
+  );
+
+  const hasCareerPreferences = Boolean(
+    user.preferredJobRoles?.some((role) => role.trim())
+  );
+
+  return (
+    hasBasicInformation &&
+    hasEducation &&
+    hasSkills &&
+    hasCareerPreferences
   );
 };
 
-// Upload an image buffer to Cloudinary
+// Upload image buffer to Cloudinary
 const uploadImageToCloudinary = (buffer, folder) => {
   return new Promise((resolve, reject) => {
     const uploadStream = cloudinary.uploader.upload_stream(
@@ -45,7 +64,7 @@ export const getProfile = async (req, res) => {
     if (!user) {
       return res.status(404).json({
         success: false,
-        message: "User not found",
+        message: "User not found.",
       });
     }
 
@@ -58,7 +77,7 @@ export const getProfile = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Unable to fetch profile",
+      message: "Unable to fetch profile.",
     });
   }
 };
@@ -158,7 +177,7 @@ export const updateProfile = async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: "Please provide at least one valid field to update",
+        message: "Please provide at least one valid field to update.",
       });
     }
 
@@ -167,22 +186,27 @@ export const updateProfile = async (req, res) => {
     if (!user) {
       return res.status(404).json({
         success: false,
-        message: "User not found",
+        message: "User not found.",
       });
     }
 
+    // Update basic profile fields
     allowedFields.forEach((field) => {
       if (updates[field] !== undefined) {
         user.set(field, updates[field]);
       }
     });
 
+    // Update recruiter information without overwriting other fields
     if (hasRecruiterUpdates) {
-      Object.entries(updates.recruiterProfile).forEach(([key, value]) => {
-        user.set(`recruiterProfile.${key}`, value);
-      });
+      Object.entries(updates.recruiterProfile).forEach(
+        ([key, value]) => {
+          user.set(`recruiterProfile.${key}`, value);
+        }
+      );
     }
 
+    // Update notification preferences
     if (hasPreferenceUpdates) {
       Object.entries(updates.notificationPreferences).forEach(
         ([key, value]) => {
@@ -191,6 +215,7 @@ export const updateProfile = async (req, res) => {
       );
     }
 
+    // Recalculate profile completion
     user.profileCompleted = checkProfileCompletion(user);
 
     await user.save();
@@ -199,13 +224,16 @@ export const updateProfile = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "Profile updated successfully",
+      message: "Profile updated successfully.",
       user: updatedUser,
     });
   } catch (error) {
     console.error("Update profile error:", error);
 
-    if (error.name === "ValidationError") {
+    if (
+      error.name === "ValidationError" ||
+      error.name === "CastError"
+    ) {
       return res.status(400).json({
         success: false,
         message: error.message,
@@ -214,7 +242,7 @@ export const updateProfile = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Unable to update profile",
+      message: "Unable to update profile.",
     });
   }
 };
@@ -229,19 +257,19 @@ export const uploadProfilePicture = async (req, res) => {
       });
     }
 
-    const uploadedImage = await uploadImageToCloudinary(
-      req.file.buffer,
-      "careerai/profile-pictures"
-    );
-
     const user = await User.findById(req.user._id);
 
     if (!user) {
       return res.status(404).json({
         success: false,
-        message: "User not found",
+        message: "User not found.",
       });
     }
+
+    const uploadedImage = await uploadImageToCloudinary(
+      req.file.buffer,
+      "careerai/profile-pictures"
+    );
 
     user.profilePicture = uploadedImage.secure_url;
     user.profileCompleted = checkProfileCompletion(user);
@@ -268,17 +296,17 @@ export const uploadProfilePicture = async (req, res) => {
 // Upload recruiter company logo to Cloudinary
 export const uploadCompanyLogo = async (req, res) => {
   try {
-    if (!req.file) {
-      return res.status(400).json({
-        success: false,
-        message: "Please select a company logo to upload.",
-      });
-    }
-
     if (!["recruiter", "admin"].includes(req.user.role)) {
       return res.status(403).json({
         success: false,
         message: "Only recruiter accounts can upload a company logo.",
+      });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select a company logo to upload.",
       });
     }
 
@@ -287,7 +315,7 @@ export const uploadCompanyLogo = async (req, res) => {
     if (!user) {
       return res.status(404).json({
         success: false,
-        message: "User not found",
+        message: "User not found.",
       });
     }
 
@@ -297,6 +325,7 @@ export const uploadCompanyLogo = async (req, res) => {
     );
 
     user.set("recruiterProfile.companyLogo", uploadedImage.secure_url);
+
     await user.save();
 
     const updatedUser = await User.findById(user._id).select("-password");
