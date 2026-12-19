@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -37,6 +38,15 @@ const initialData = {
   expectedSalary: "",
 };
 
+const experienceLevels = [
+  "Fresher",
+  "Less than 1 year",
+  "1-2 years",
+  "3-5 years",
+  "5-8 years",
+  "8+ years",
+];
+
 function ProfileSetup() {
   const navigate = useNavigate();
   const formRef = useRef(null);
@@ -52,10 +62,11 @@ function ProfileSetup() {
 
   // Load existing profile
   useEffect(() => {
+    let isMounted = true;
+
     const fetchProfile = async () => {
       try {
         const { data } = await api.get("/profile");
-
         const user = data.user;
 
         if (!user) {
@@ -63,6 +74,8 @@ function ProfileSetup() {
         }
 
         const educationDetails = user.education?.[0] || {};
+
+        if (!isMounted) return;
 
         setFormData({
           name: user.name || "",
@@ -81,7 +94,6 @@ function ProfileSetup() {
           skillInput: "",
 
           preferredRole: (user.preferredJobRoles || []).join(", "),
-
           preferredLocation: (user.preferredLocations || []).join(", "),
 
           employmentType:
@@ -97,17 +109,25 @@ function ProfileSetup() {
       } catch (err) {
         console.error("Profile loading error:", err);
 
-        setError(
-          err.response?.data?.message ||
-            err.message ||
-            "Unable to load your profile."
-        );
+        if (isMounted) {
+          setError(
+            err.response?.data?.message ||
+              err.message ||
+              "Unable to load your profile."
+          );
+        }
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     };
 
     fetchProfile();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   // Update form fields
@@ -118,6 +138,8 @@ function ProfileSetup() {
       ...previous,
       [name]: value,
     }));
+
+    setError("");
   };
 
   // Add skill
@@ -160,9 +182,11 @@ function ProfileSetup() {
   const nextStep = () => {
     if (!formRef.current?.reportValidity()) return;
 
-    if (currentStep === 2 && formData.skills.length === 0) {
-      setError("Please add at least one skill before continuing.");
-      return;
+    if (currentStep === 2) {
+      if (formData.skills.length === 0) {
+        setError("Please add at least one skill before continuing.");
+        return;
+      }
     }
 
     setError("");
@@ -232,21 +256,15 @@ function ProfileSetup() {
         ...(existingEducation[0] || {}),
 
         institution: formData.education.trim(),
-
         degree: formData.qualification,
-
         fieldOfStudy: formData.fieldOfStudy.trim(),
-
         startYear: formData.startYear,
-
         endYear: formData.endYear,
       };
 
       const payload = {
         name: formData.name.trim(),
-
         headline: formData.headline.trim(),
-
         location: formData.location.trim(),
 
         education: [
@@ -270,7 +288,10 @@ function ProfileSetup() {
 
         availability: formData.availability,
 
-        expectedSalary: Number(formData.expectedSalary) || 0,
+        expectedSalary: Math.max(
+          0,
+          Number(formData.expectedSalary) || 0
+        ),
       };
 
       const { data } = await api.put(
@@ -339,32 +360,26 @@ function ProfileSetup() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-
       {/* Header */}
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
-
           <Link
             to="/"
             className="flex items-center gap-2 text-xl font-extrabold text-slate-900"
           >
             <Sparkles className="text-emerald-600" />
-
             Career<span className="text-emerald-600">AI</span>
           </Link>
 
           <span className="text-sm font-medium text-slate-500">
             Profile setup
           </span>
-
         </div>
       </header>
 
       <main className="mx-auto max-w-4xl px-5 py-12">
-
         {/* Introduction */}
         <div className="mb-9 text-center">
-
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
             <Sparkles size={27} />
           </div>
@@ -377,19 +392,16 @@ function ProfileSetup() {
             Help CareerAI understand your background and discover
             opportunities that match your career goals.
           </p>
-
         </div>
 
         {/* Step indicators */}
         <div className="mb-8 grid grid-cols-3 gap-3">
-
           {steps.map((step) => {
             const Icon = step.icon;
             const active = currentStep >= step.number;
 
             return (
               <div key={step.number} className="text-center">
-
                 <div
                   className={`mx-auto flex h-11 w-11 items-center justify-center rounded-xl ${
                     active
@@ -409,23 +421,19 @@ function ProfileSetup() {
                 >
                   {step.label}
                 </p>
-
               </div>
             );
           })}
-
         </div>
 
         {/* Progress bar */}
         <div className="mb-7 h-2 overflow-hidden rounded-full bg-slate-200">
-
           <div
             className="h-full rounded-full bg-emerald-600 transition-all duration-300"
             style={{
               width: `${(currentStep / 3) * 100}%`,
             }}
           />
-
         </div>
 
         {/* Form */}
@@ -434,12 +442,10 @@ function ProfileSetup() {
           onSubmit={handleSubmit}
           className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-9"
         >
-
           {/* Error */}
           {error && (
             <div className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
               <AlertCircle size={19} className="shrink-0" />
-
               <p>{error}</p>
             </div>
           )}
@@ -448,7 +454,6 @@ function ProfileSetup() {
           {success && (
             <div className="mb-6 flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
               <CheckCircle2 size={19} />
-
               <p>{success}</p>
             </div>
           )}
@@ -456,7 +461,6 @@ function ProfileSetup() {
           {/* STEP 1 */}
           {currentStep === 1 && (
             <section>
-
               <h2 className="text-xl font-bold text-slate-900">
                 Personal information
               </h2>
@@ -466,7 +470,6 @@ function ProfileSetup() {
               </p>
 
               <div className="mt-7 space-y-5">
-
                 <div>
                   <label className="mb-2 block text-sm font-semibold text-slate-700">
                     Full name *
@@ -502,7 +505,6 @@ function ProfileSetup() {
                 <div>
                   <label className="mb-2 block text-sm font-semibold text-slate-700">
                     <MapPin className="mr-1 inline" size={16} />
-
                     Current location *
                   </label>
 
@@ -515,7 +517,6 @@ function ProfileSetup() {
                     className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-50"
                   />
                 </div>
-
               </div>
             </section>
           )}
@@ -523,7 +524,6 @@ function ProfileSetup() {
           {/* STEP 2 */}
           {currentStep === 2 && (
             <section>
-
               <h2 className="text-xl font-bold text-slate-900">
                 Education and professional skills
               </h2>
@@ -533,7 +533,6 @@ function ProfileSetup() {
               </p>
 
               <div className="mt-7 space-y-5">
-
                 <div>
                   <label className="mb-2 block text-sm font-semibold text-slate-700">
                     Highest qualification *
@@ -547,7 +546,6 @@ function ProfileSetup() {
                     className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-emerald-500"
                   >
                     <option value="">Select qualification</option>
-
                     <option value="High School">High School</option>
                     <option value="Diploma">Diploma</option>
                     <option value="Bachelor's Degree">Bachelor's Degree</option>
@@ -587,7 +585,6 @@ function ProfileSetup() {
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-
                   <div>
                     <label className="mb-2 block text-sm font-semibold text-slate-700">
                       Start year
@@ -621,7 +618,6 @@ function ProfileSetup() {
                       className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-emerald-500"
                     />
                   </div>
-
                 </div>
 
                 <div>
@@ -636,11 +632,12 @@ function ProfileSetup() {
                     className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-emerald-500"
                   >
                     <option value="">Select experience</option>
-                    <option value="Fresher">Fresher</option>
-                    <option value="Less than 1 year">Less than 1 year</option>
-                    <option value="1–2 years">1–2 years</option>
-                    <option value="3–5 years">3–5 years</option>
-                    <option value="5+ years">5+ years</option>
+
+                    {experienceLevels.map((level) => (
+                      <option key={level} value={level}>
+                        {level}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -650,7 +647,6 @@ function ProfileSetup() {
                   </label>
 
                   <div className="flex gap-2">
-
                     <input
                       name="skillInput"
                       value={formData.skillInput}
@@ -672,11 +668,9 @@ function ProfileSetup() {
                     >
                       <Plus size={20} />
                     </button>
-
                   </div>
 
                   <div className="mt-3 flex flex-wrap gap-2">
-
                     {formData.skills.map((skill) => (
                       <span
                         key={skill}
@@ -693,7 +687,6 @@ function ProfileSetup() {
                         </button>
                       </span>
                     ))}
-
                   </div>
 
                   {formData.skills.length === 0 && (
@@ -701,9 +694,7 @@ function ProfileSetup() {
                       Add at least one skill to continue.
                     </p>
                   )}
-
                 </div>
-
               </div>
             </section>
           )}
@@ -711,7 +702,6 @@ function ProfileSetup() {
           {/* STEP 3 */}
           {currentStep === 3 && (
             <section>
-
               <h2 className="text-xl font-bold text-slate-900">
                 Your career goals
               </h2>
@@ -721,7 +711,6 @@ function ProfileSetup() {
               </p>
 
               <div className="mt-7 space-y-5">
-
                 <div>
                   <label className="mb-2 block text-sm font-semibold text-slate-700">
                     Preferred job role *
@@ -814,9 +803,7 @@ function ProfileSetup() {
                 </div>
 
                 <div className="rounded-xl bg-emerald-50 p-4">
-
                   <div className="flex gap-3">
-
                     <Sparkles
                       className="shrink-0 text-emerald-600"
                       size={21}
@@ -826,18 +813,14 @@ function ProfileSetup() {
                       CareerAI will use your profile information to suggest
                       relevant jobs. You can update your preferences later.
                     </p>
-
                   </div>
-
                 </div>
-
               </div>
             </section>
           )}
 
           {/* Navigation buttons */}
           <div className="mt-9 flex items-center justify-between border-t border-slate-100 pt-6">
-
             {currentStep > 1 ? (
               <button
                 type="button"
@@ -885,15 +868,12 @@ function ProfileSetup() {
                 )}
               </button>
             )}
-
           </div>
-
         </form>
 
         <p className="mt-5 text-center text-xs text-slate-400">
           Your information will be used to personalize your career experience.
         </p>
-
       </main>
     </div>
   );
