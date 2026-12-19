@@ -18,6 +18,8 @@ import {
   GraduationCap,
   AlertCircle,
   LoaderCircle,
+  Target,
+  RefreshCw,
 } from "lucide-react";
 
 import api from "../api/axios";
@@ -50,6 +52,13 @@ function Dashboard() {
   const [jobs, setJobs] = useState([]);
   const [jobsLoading, setJobsLoading] = useState(true);
   const [jobsError, setJobsError] = useState("");
+
+  // AI recommendations
+  const [recommendedJobs, setRecommendedJobs] = useState([]);
+  const [recommendationsLoading, setRecommendationsLoading] =
+    useState(true);
+  const [recommendationsError, setRecommendationsError] =
+    useState("");
 
   const [savedJobsCount, setSavedJobsCount] = useState(0);
   const [savedJobsLoading, setSavedJobsLoading] = useState(true);
@@ -98,7 +107,7 @@ function Dashboard() {
   useEffect(() => {
     let isMounted = true;
 
-    const fetchRecommendedJobs = async () => {
+    const fetchLatestJobs = async () => {
       try {
         setJobsLoading(true);
         setJobsError("");
@@ -124,7 +133,44 @@ function Dashboard() {
       }
     };
 
-    fetchRecommendedJobs();
+    fetchLatestJobs();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Fetch personalized AI job recommendations
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchRecommendations = async () => {
+      try {
+        setRecommendationsLoading(true);
+        setRecommendationsError("");
+
+        const { data } = await api.get("/jobs/recommended");
+
+        if (isMounted && data.success) {
+          setRecommendedJobs(data.recommendations || []);
+        }
+      } catch (err) {
+        console.error("AI recommendations error:", err);
+
+        if (isMounted) {
+          setRecommendationsError(
+            err.response?.data?.message ||
+              "Unable to load personalized recommendations."
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setRecommendationsLoading(false);
+        }
+      }
+    };
+
+    fetchRecommendations();
 
     return () => {
       isMounted = false;
@@ -571,9 +617,214 @@ function Dashboard() {
           </div>
         )}
 
+        {/* AI Recommended Jobs */}
+        <section className="mb-9">
+          <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <div className="mb-2 inline-flex items-center gap-2 text-sm font-semibold text-indigo-600">
+                <Sparkles size={17} />
+                Personalized for you
+              </div>
+
+              <h2 className="text-xl font-bold">
+                AI Recommended Jobs
+              </h2>
+
+              <p className="mt-1 text-sm text-slate-500">
+                Opportunities matched with your skills and career preferences.
+              </p>
+            </div>
+
+            <Link
+              to="/jobs"
+              className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-600 hover:text-indigo-700"
+            >
+              Explore all jobs <ArrowUpRight size={16} />
+            </Link>
+          </div>
+
+          {recommendationsLoading ? (
+            <div className="flex items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white p-12 text-sm text-slate-500">
+              <LoaderCircle size={20} className="animate-spin" />
+              Finding jobs that match your profile...
+            </div>
+          ) : recommendationsError ? (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+              <div className="flex items-start gap-3">
+                <AlertCircle
+                  size={20}
+                  className="mt-0.5 shrink-0 text-amber-600"
+                />
+
+                <div>
+                  <h3 className="font-semibold text-amber-800">
+                    Recommendations are temporarily unavailable
+                  </h3>
+
+                  <p className="mt-1 text-sm text-amber-700">
+                    {recommendationsError}
+                  </p>
+
+                  <p className="mt-2 text-xs text-amber-700">
+                    You can still explore all available jobs.
+                  </p>
+
+                  <Link
+                    to="/jobs"
+                    className="mt-3 inline-flex items-center gap-2 text-sm font-bold text-amber-800"
+                  >
+                    Browse jobs <ArrowUpRight size={15} />
+                  </Link>
+                </div>
+              </div>
+            </div>
+          ) : recommendedJobs.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+              <Target
+                size={34}
+                className="mx-auto text-indigo-400"
+              />
+
+              <h3 className="mt-3 font-bold">
+                No recommendations available yet
+              </h3>
+
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
+                Add your skills, preferred job roles and experience level
+                to your profile. We'll use this information to find suitable
+                opportunities.
+              </p>
+
+              <Link
+                to="/profile"
+                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
+              >
+                Update your profile <ArrowUpRight size={16} />
+              </Link>
+            </div>
+          ) : (
+            <div className="grid gap-4">
+              {recommendedJobs.map((job) => (
+                <article
+                  key={job._id}
+                  className="rounded-2xl border border-indigo-100 bg-white p-5 transition hover:border-indigo-300 hover:shadow-md sm:p-6"
+                >
+                  <div className="flex flex-col justify-between gap-4 sm:flex-row">
+                    <div className="flex items-start gap-3">
+                      {job.companyLogo ? (
+                        <img
+                          src={job.companyLogo}
+                          alt={job.company}
+                          className="h-12 w-12 shrink-0 rounded-xl border border-slate-100 object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                          <BriefcaseBusiness size={22} />
+                        </div>
+                      )}
+
+                      <div>
+                        <h3 className="font-bold text-slate-900">
+                          {job.title}
+                        </h3>
+
+                        <p className="mt-1 text-sm font-medium text-slate-500">
+                          {job.company}
+                        </p>
+
+                        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-500">
+                          <span className="flex items-center gap-1">
+                            <MapPin size={14} />
+                            {job.location}
+                          </span>
+
+                          <span className="flex items-center gap-1">
+                            <BriefcaseBusiness size={14} />
+                            {job.employmentType || "Full-time"}
+                          </span>
+
+                          <span>
+                            {job.salary || "Salary not disclosed"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Match Percentage */}
+                    <div className="flex shrink-0 items-center gap-3 self-start rounded-xl bg-indigo-50 px-4 py-3">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-indigo-200 bg-white">
+                        <Target size={19} className="text-indigo-600" />
+                      </div>
+
+                      <div>
+                        <p className="text-xl font-black text-indigo-700">
+                          {job.matchPercentage ?? 0}%
+                        </p>
+                        <p className="text-xs font-semibold text-indigo-600">
+                          Profile match
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Matching Reasons */}
+                  {job.matchReasons?.length > 0 && (
+                    <div className="mt-5">
+                      <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">
+                        Why this job matches
+                      </p>
+
+                      <div className="flex flex-wrap gap-2">
+                        {job.matchReasons.map((reason, index) => (
+                          <span
+                            key={`${reason}-${index}`}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700"
+                          >
+                            <CheckCircle2 size={13} />
+                            {reason}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Job Skills */}
+                  {job.skills?.length > 0 && (
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {job.skills.slice(0, 8).map((skill, index) => (
+                        <span
+                          key={`${skill}-${index}`}
+                          className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600"
+                        >
+                          {skill}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                    <span className="text-xs text-slate-500">
+                      {job.workMode || "On-site"} ·{" "}
+                      {job.experienceLevel || "Experience not specified"}
+                    </span>
+
+                    <Link
+                      to={`/jobs/${job._id}`}
+                      className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
+                    >
+                      View opportunity
+                      <ArrowUpRight size={16} />
+                    </Link>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+
         {/* Main Dashboard Content */}
         <div className="grid items-start gap-7 lg:grid-cols-[1fr_330px]">
-          {/* Job Opportunities */}
+          {/* Latest Job Opportunities */}
           <section>
             <div className="mb-5 flex items-center justify-between gap-3">
               <div>
@@ -845,13 +1096,14 @@ function Dashboard() {
               </h2>
 
               <p className="mt-2 text-sm leading-6 text-slate-600">
-                Your AI career assistant will help you discover suitable jobs,
+                Your career assistant helps you discover suitable jobs,
                 improve your resume and plan your career.
               </p>
 
-              <p className="mt-3 text-xs font-semibold text-indigo-600">
-                AI integration coming soon
-              </p>
+              <div className="mt-3 flex items-center gap-2 text-xs font-semibold text-indigo-600">
+                <CheckCircle2 size={15} />
+                Job matching integrated
+              </div>
             </section>
           </aside>
         </div>
