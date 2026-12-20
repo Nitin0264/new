@@ -19,28 +19,43 @@ import {
   AlertCircle,
   LoaderCircle,
   Target,
-  RefreshCw,
 } from "lucide-react";
 
 import api from "../api/axios";
 
-// Calculate profile completion
+// Calculate profile completion using the same six checks
+// as the ProfileProgress component.
 const calculateProfileCompletion = (profile) => {
   if (!profile) return 0;
 
-  const requiredFields = [
+  const checks = [
     Boolean(profile.name?.trim()),
+
     Boolean(profile.headline?.trim()),
+
     Boolean(profile.location?.trim()),
-    Boolean(profile.education?.length),
-    Boolean(profile.skills?.length),
-    Boolean(profile.preferredJobRoles?.length),
+
+    Boolean(
+      profile.education?.some(
+        (item) =>
+          item.institution?.trim() &&
+          item.degree?.trim()
+      )
+    ),
+
+    Boolean(
+      profile.skills?.some((skill) => skill?.trim())
+    ),
+
+    Boolean(
+      profile.preferredJobRoles?.some((role) => role?.trim())
+    ),
   ];
 
-  const completedFields = requiredFields.filter(Boolean).length;
+  const completedCount = checks.filter(Boolean).length;
 
   return Math.round(
-    (completedFields / requiredFields.length) * 100
+    (completedCount / checks.length) * 100
   );
 };
 
@@ -254,7 +269,9 @@ function Dashboard() {
   const firstName =
     profile?.name?.trim()?.split(/\s+/)[0] || "there";
 
-  const hasCompletedProfile = profile?.profileCompleted;
+  // Use the same calculated completion percentage for profile status.
+  const hasCompletedProfile = profileCompletion === 100;
+
   const education = profile?.education?.[0];
 
   return (
@@ -397,7 +414,7 @@ function Dashboard() {
             </div>
 
             <Link
-              to="/profile-setup"
+              to="/profile"
               className="mt-3 inline-block text-xs font-semibold text-indigo-600 hover:text-indigo-700"
             >
               {profileCompletion === 100
@@ -468,7 +485,7 @@ function Dashboard() {
         </section>
 
         {/* Profile Completion Banner */}
-        {!loading && profileCompletion < 100 && (
+        {!loading && profile && profileCompletion < 100 && (
           <section className="mb-8 flex flex-col justify-between gap-5 rounded-2xl bg-indigo-600 p-6 text-white sm:flex-row sm:items-center sm:p-8">
             <div>
               <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-indigo-100">
@@ -487,7 +504,7 @@ function Dashboard() {
             </div>
 
             <Link
-              to="/profile-setup"
+              to="/profile"
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-indigo-700 transition hover:bg-indigo-50"
             >
               Complete profile <ArrowUpRight size={17} />
@@ -590,19 +607,21 @@ function Dashboard() {
               </div>
             </div>
 
-            {profile.skills?.length > 0 && (
+            {profile.skills?.some((skill) => skill?.trim()) && (
               <div className="mt-6 border-t border-slate-100 pt-5">
                 <p className="mb-3 text-sm font-semibold">Your skills</p>
 
                 <div className="flex flex-wrap gap-2">
-                  {profile.skills.map((skill, index) => (
-                    <span
-                      key={`${skill}-${index}`}
-                      className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium text-slate-600"
-                    >
-                      {skill}
-                    </span>
-                  ))}
+                  {profile.skills
+                    .filter((skill) => skill?.trim())
+                    .map((skill, index) => (
+                      <span
+                        key={`${skill}-${index}`}
+                        className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium text-slate-600"
+                      >
+                        {skill}
+                      </span>
+                    ))}
                 </div>
               </div>
             )}
