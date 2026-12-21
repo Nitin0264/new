@@ -1,36 +1,46 @@
+
 import User from "../models/user.js";
 import cloudinary from "../config/cloudinary.js";
 
-// Calculate profile completion status
+// Calculate profile completion using the same six checks as the frontend
 const checkProfileCompletion = (user) => {
-  const hasBasicInformation = Boolean(
-    user.name?.trim() &&
-    user.headline?.trim() &&
-    user.location?.trim()
-  );
+  const checks = [
+    // 1. Full Name
+    Boolean(user.name?.trim()),
 
-  const hasEducation = Boolean(
-    user.education?.some(
-      (item) =>
-        item.institution?.trim() &&
-        item.degree?.trim()
-    )
-  );
+    // 2. Professional Headline
+    Boolean(user.headline?.trim()),
 
-  const hasSkills = Boolean(
-    user.skills?.some((skill) => skill.trim())
-  );
+    // 3. Location
+    Boolean(user.location?.trim()),
 
-  const hasCareerPreferences = Boolean(
-    user.preferredJobRoles?.some((role) => role.trim())
-  );
+    // 4. Education: institution and degree are both required
+    Boolean(
+      user.education?.some(
+        (item) =>
+          item.institution?.trim() &&
+          item.degree?.trim()
+      )
+    ),
 
-  return (
-    hasBasicInformation &&
-    hasEducation &&
-    hasSkills &&
-    hasCareerPreferences
-  );
+    // 5. At least one non-empty technical skill
+    Boolean(
+      user.skills?.some(
+        (skill) => typeof skill === "string" && skill.trim()
+      )
+    ),
+
+    // 6. At least one non-empty preferred job role
+    Boolean(
+      user.preferredJobRoles?.some(
+        (role) => typeof role === "string" && role.trim()
+      )
+    ),
+  ];
+
+  const completedCount = checks.filter(Boolean).length;
+
+  return Math.round((completedCount / checks.length) * 100) === 100;
 };
 
 // Upload image buffer to Cloudinary
