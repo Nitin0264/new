@@ -65,6 +65,7 @@ function Dashboard() {
   const [error, setError] = useState("");
 
   const [jobs, setJobs] = useState([]);
+  const [totalJobs, setTotalJobs] = useState(0);
   const [jobsLoading, setJobsLoading] = useState(true);
   const [jobsError, setJobsError] = useState("");
 
@@ -79,7 +80,11 @@ function Dashboard() {
   const [savedJobsLoading, setSavedJobsLoading] = useState(true);
 
   const [applicationsCount, setApplicationsCount] = useState(0);
+  const [applications, setApplications] = useState([]);
   const [applicationsLoading, setApplicationsLoading] = useState(true);
+
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [notificationsLoading, setNotificationsLoading] = useState(true);
 
   // Fetch user profile
   useEffect(() => {
@@ -131,6 +136,7 @@ function Dashboard() {
 
         if (isMounted && data.success) {
           setJobs(data.jobs || []);
+          setTotalJobs(data.totalJobs ?? data.jobs?.length ?? 0);
         }
       } catch (err) {
         console.error("Dashboard jobs error:", err);
@@ -240,8 +246,11 @@ function Dashboard() {
         );
 
         if (isMounted && data.success) {
+          const applicationList = data.applications || [];
+
+          setApplications(applicationList);
           setApplicationsCount(
-            data.totalApplications ?? data.applications?.length ?? 0
+            data.totalApplications ?? applicationList.length
           );
         }
       } catch (err) {
@@ -249,6 +258,7 @@ function Dashboard() {
 
         if (isMounted) {
           setApplicationsCount(0);
+          setApplications([]);
         }
       } finally {
         if (isMounted) {
@@ -258,6 +268,39 @@ function Dashboard() {
     };
 
     fetchApplicationsCount();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Fetch unread notification count
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchNotifications = async () => {
+      try {
+        setNotificationsLoading(true);
+
+        const { data } = await api.get("/notifications");
+
+        if (isMounted && data.success) {
+          setUnreadNotifications(data.unreadCount ?? 0);
+        }
+      } catch (err) {
+        console.error("Dashboard notifications error:", err);
+
+        if (isMounted) {
+          setUnreadNotifications(0);
+        }
+      } finally {
+        if (isMounted) {
+          setNotificationsLoading(false);
+        }
+      }
+    };
+
+    fetchNotifications();
 
     return () => {
       isMounted = false;
@@ -327,7 +370,11 @@ function Dashboard() {
               title="Notifications"
             >
               <Bell size={20} />
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500" />
+              {!notificationsLoading && unreadNotifications > 0 && (
+                <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+                  {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                </span>
+              )}
             </Link>
 
             <Link
@@ -433,7 +480,7 @@ function Dashboard() {
             </div>
 
             <p className="mt-3 text-3xl font-black">
-              {jobsLoading ? "..." : jobs.length.toString().padStart(2, "0")}
+              {jobsLoading ? "..." : totalJobs.toLocaleString("en-IN")}
             </p>
 
             <p className="mt-2 text-xs text-slate-500">
@@ -1042,67 +1089,115 @@ function Dashboard() {
               </div>
             </section>
 
-            {/* Career Activity */}
+            {/* Recent Applications */}
             <section className="rounded-2xl border border-slate-200 bg-white p-5">
-              <h2 className="font-bold">Career activity</h2>
-
-              <div className="mt-5 space-y-5">
-                <div className="flex gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
-                    <CheckCircle2 size={17} />
-                  </div>
-
-                  <div>
-                    <p className="text-sm font-semibold">
-                      Account created
-                    </p>
-                    <p className="mt-1 text-xs leading-5 text-slate-500">
-                      Your CareerAI account is ready.
-                    </p>
-                  </div>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-bold">Recent applications</h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Keep track of your latest job applications.
+                  </p>
                 </div>
 
-                <div className="flex gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-                    <BriefcaseBusiness size={17} />
-                  </div>
+                <Link
+                  to="/my-applications"
+                  className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                >
+                  View all
+                </Link>
+              </div>
 
-                  <div>
-                    <p className="text-sm font-semibold">
-                      Explore job opportunities
+              <div className="mt-5 space-y-4">
+                {applicationsLoading ? (
+                  <div className="flex items-center gap-2 py-4 text-sm text-slate-500">
+                    <LoaderCircle size={17} className="animate-spin" />
+                    Loading applications...
+                  </div>
+                ) : applications.length === 0 ? (
+                  <div className="py-5 text-center">
+                    <FileText
+                      size={28}
+                      className="mx-auto text-slate-300"
+                    />
+
+                    <p className="mt-3 text-sm font-semibold text-slate-700">
+                      No applications yet
                     </p>
+
                     <p className="mt-1 text-xs leading-5 text-slate-500">
-                      Discover opportunities that match your interests.
+                      Apply for jobs to see your application activity here.
                     </p>
+
                     <Link
                       to="/jobs"
-                      className="mt-2 inline-block text-xs font-semibold text-indigo-600"
+                      className="mt-3 inline-block text-xs font-semibold text-indigo-600"
                     >
                       Explore jobs →
                     </Link>
                   </div>
-                </div>
+                ) : (
+                  applications.slice(0, 4).map((application) => {
+                    const statusStyles = {
+                      Pending: "bg-amber-50 text-amber-700",
+                      Reviewed: "bg-blue-50 text-blue-700",
+                      Shortlisted: "bg-emerald-50 text-emerald-700",
+                      Accepted: "bg-green-50 text-green-700",
+                      Rejected: "bg-red-50 text-red-700",
+                      Withdrawn: "bg-slate-100 text-slate-600",
+                    };
 
-                <div className="flex gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-                    <FileText size={17} />
-                  </div>
+                    return (
+                      <div
+                        key={application._id}
+                        className="border-b border-slate-100 pb-4 last:border-0 last:pb-0"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-slate-800">
+                              {application.job?.title || "Job opportunity"}
+                            </p>
 
-                  <div>
-                    <p className="text-sm font-semibold">
-                      Build your resume
-                    </p>
-                    <p className="mt-1 text-xs leading-5 text-slate-500">
-                      Create a professional resume using the resume builder.
-                    </p>
-                    <Link
-                      to="/resume-builder"
-                      className="mt-2 inline-block text-xs font-semibold text-indigo-600"
-                    >
-                      Create resume →
-                    </Link>
-                  </div>
-                </div>
+                            <p className="mt-1 text-xs text-slate-500">
+                              {application.job?.company || "Company unavailable"}
+                            </p>
+                          </div>
+
+                          <span
+                            className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                              statusStyles[application.status] ||
+                              "bg-slate-100 text-slate-600"
+                            }`}
+                          >
+                            {application.status}
+                          </span>
+                        </div>
+
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-400">
+                            Applied{" "}
+                            {application.appliedAt
+                              ? new Date(application.appliedAt).toLocaleDateString(
+                                  "en-IN",
+                                  {
+                                    day: "numeric",
+                                    month: "short",
+                                    year: "numeric",
+                                  }
+                                )
+                              : "recently"}
+                          </span>
+
+                          <Link
+                            to={`/applications/${application._id}`}
+                            className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                          >
+                            Details →
+                          </Link>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </section>
 
