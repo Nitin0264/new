@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 import Application from "../models/application.js";
 import Job from "../models/job.js";
@@ -205,7 +206,7 @@ export const getApplicationsForJob = async (req, res) => {
     }
 
     const isOwner =
-      job.postedBy.toString() === req.user._id.toString();
+      job.postedBy?.toString() === req.user._id.toString();
 
     if (!isOwner && req.user.role !== "admin") {
       return res.status(403).json({
@@ -280,7 +281,7 @@ export const updateApplicationStatus = async (req, res) => {
     }
 
     const isOwner =
-      application.job.postedBy.toString() === req.user._id.toString();
+      application.job.postedBy?.toString() === req.user._id.toString();
 
     if (!isOwner && req.user.role !== "admin") {
       return res.status(403).json({
@@ -384,7 +385,7 @@ export const addRecruiterFeedback = async (req, res) => {
     }
 
     const isOwner =
-      application.job.postedBy.toString() === req.user._id.toString();
+      application.job.postedBy?.toString() === req.user._id.toString();
 
     if (!isOwner && req.user.role !== "admin") {
       return res.status(403).json({
