@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -28,7 +27,13 @@ import api from "../api/axios";
 const formatDate = (date) => {
   if (!date) return "Not available";
 
-  return new Date(date).toLocaleDateString("en-IN", {
+  const parsedDate = new Date(date);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return "Not available";
+  }
+
+  return parsedDate.toLocaleDateString("en-IN", {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -36,12 +41,14 @@ const formatDate = (date) => {
 };
 
 const getValue = (...values) => {
-  return values.find(
-    (value) => value !== undefined && value !== null && value !== ""
-  ) || "Not provided";
+  const value = values.find(
+    (item) => item !== undefined && item !== null && item !== ""
+  );
+
+  return value ?? "Not provided";
 };
 
-const formatDuration = (item) => {
+const formatDuration = (item = {}) => {
   if (item.duration) return item.duration;
 
   const start = item.startDate || item.startYear;
@@ -67,6 +74,8 @@ const CandidateDetails = () => {
   const [successMessage, setSuccessMessage] = useState("");
 
   useEffect(() => {
+    let isMounted = true;
+
     const fetchApplication = async () => {
       try {
         setLoading(true);
@@ -74,14 +83,24 @@ const CandidateDetails = () => {
 
         const response = await api.get(`/applications/${id}`);
 
-        setApplication(response.data.application);
+        if (isMounted) {
+          setApplication(response.data.application || null);
+
+          if (!response.data.application) {
+            setError("Application details were not found.");
+          }
+        }
       } catch (err) {
-        setError(
-          err.response?.data?.message ||
-            "Unable to load candidate details. Please try again."
-        );
+        if (isMounted) {
+          setError(
+            err.response?.data?.message ||
+              "Unable to load candidate details. Please try again."
+          );
+        }
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     };
 
@@ -91,7 +110,20 @@ const CandidateDetails = () => {
       setError("Application ID is missing.");
       setLoading(false);
     }
+
+    return () => {
+      isMounted = false;
+    };
   }, [id]);
+
+  const candidate = application?.applicant || {};
+  const job = application?.job || {};
+
+  // Return to the applicant list for this specific job.
+  // If the application has not loaded, return to recruiter job management.
+  const backToApplications = job._id
+    ? `/recruiter/jobs/${job._id}/applications`
+    : "/recruiter/jobs";
 
   const handleDecision = async (status) => {
     if (!application?._id || updatingStatus) return;
@@ -108,6 +140,7 @@ const CandidateDetails = () => {
 
       setApplication((previous) => ({
         ...previous,
+        ...(response.data.application || {}),
         status: response.data.application?.status || status,
       }));
 
@@ -151,17 +184,18 @@ const CandidateDetails = () => {
         { message }
       );
 
-      // Use the updated application returned by the API when available.
       if (response.data.application) {
         setApplication(response.data.application);
       } else {
-        // Fallback: refresh the application so the populated recruiter name
-        // and saved feedback are displayed from the server.
-        const refreshed = await api.get(`/applications/${application._id}`);
+        const refreshed = await api.get(
+          `/applications/${application._id}`
+        );
+
         setApplication(refreshed.data.application);
       }
 
       setFeedbackMessage("");
+
       setSuccessMessage(
         response.data.message || "Feedback submitted successfully."
       );
@@ -183,6 +217,7 @@ const CandidateDetails = () => {
             size={38}
             className="mx-auto animate-spin text-blue-600"
           />
+
           <p className="mt-4 text-sm font-medium text-slate-600">
             Loading candidate details...
           </p>
@@ -191,7 +226,7 @@ const CandidateDetails = () => {
     );
   }
 
-  if (error && !application) {
+  if (!application) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
         <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
@@ -202,23 +237,20 @@ const CandidateDetails = () => {
           </h2>
 
           <p className="mt-2 text-sm leading-6 text-slate-500">
-            {error}
+            {error || "Application details could not be found."}
           </p>
 
           <Link
-            to="/recruiter/applications"
+            to="/recruiter/jobs"
             className="mt-6 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
           >
             <ArrowLeft size={17} />
-            Back to Applications
+            Back to Manage Jobs
           </Link>
         </div>
       </div>
     );
   }
-
-  const candidate = application?.applicant || {};
-  const job = application?.job || {};
 
   const skills = Array.isArray(candidate.skills)
     ? candidate.skills
@@ -236,7 +268,7 @@ const CandidateDetails = () => {
     ? candidate.projects
     : [];
 
-  const status = application?.status || "Pending";
+  const status = application.status || "Pending";
 
   const statusClasses = {
     Pending: "bg-amber-50 text-amber-700",
@@ -251,15 +283,14 @@ const CandidateDetails = () => {
     status
   );
 
-  const resumeUrl = application?.resumeUrl;
+  const resumeUrl = application.resumeUrl;
 
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
-
         {/* Back navigation */}
         <Link
-          to="/recruiter/applications"
+          to={backToApplications}
           className="mb-7 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 transition hover:text-blue-600"
         >
           <ArrowLeft size={18} />
@@ -322,8 +353,13 @@ const CandidateDetails = () => {
 
             <div className="flex flex-wrap gap-3">
               <button
+                type="button"
                 onClick={() => handleDecision("Shortlisted")}
-                disabled={updatingStatus || isFinalStatus || status === "Shortlisted"}
+                disabled={
+                  updatingStatus ||
+                  isFinalStatus ||
+                  status === "Shortlisted"
+                }
                 className="flex items-center gap-2 rounded-xl bg-green-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {updatingStatus ? (
@@ -331,10 +367,12 @@ const CandidateDetails = () => {
                 ) : (
                   <CheckCircle2 size={17} />
                 )}
+
                 {status === "Shortlisted" ? "Shortlisted" : "Shortlist"}
               </button>
 
               <button
+                type="button"
                 onClick={() => handleDecision("Rejected")}
                 disabled={updatingStatus || isFinalStatus}
                 className="flex items-center gap-2 rounded-xl border border-red-200 bg-white px-5 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
@@ -369,7 +407,7 @@ const CandidateDetails = () => {
             </span>
 
             <span className="text-xs text-slate-400">
-              Application ID: {application?._id}
+              Application ID: {application._id}
             </span>
           </div>
         </div>
@@ -377,10 +415,12 @@ const CandidateDetails = () => {
         {/* Interview scheduling notice */}
         <div className="mb-7 flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50 p-5">
           <CalendarDays size={21} className="mt-0.5 shrink-0 text-blue-600" />
+
           <div>
             <h3 className="font-bold text-blue-900">
               Interview scheduling
             </h3>
+
             <p className="mt-1 text-sm leading-6 text-blue-700">
               Interview scheduling will become available after we implement
               the interview management API.
@@ -389,10 +429,8 @@ const CandidateDetails = () => {
         </div>
 
         <div className="grid gap-7 lg:grid-cols-3">
-
           {/* Main candidate information */}
           <div className="space-y-7 lg:col-span-2">
-
             {/* About */}
             <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
               <h2 className="text-xl font-bold text-slate-900">
@@ -408,6 +446,7 @@ const CandidateDetails = () => {
             <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
               <div className="flex items-center gap-3">
                 <Code2 className="text-blue-600" size={22} />
+
                 <h2 className="text-xl font-bold text-slate-900">
                   Technical Skills
                 </h2>
@@ -417,7 +456,7 @@ const CandidateDetails = () => {
                 <div className="mt-5 flex flex-wrap gap-3">
                   {skills.map((skill, index) => (
                     <span
-                      key={`${skill}-${index}`}
+                      key={`${typeof skill === "string" ? skill : skill.name}-${index}`}
                       className="rounded-xl bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700"
                     >
                       {typeof skill === "string"
@@ -437,6 +476,7 @@ const CandidateDetails = () => {
             <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
               <div className="flex items-center gap-3">
                 <GraduationCap className="text-blue-600" size={23} />
+
                 <h2 className="text-xl font-bold text-slate-900">
                   Education
                 </h2>
@@ -446,11 +486,15 @@ const CandidateDetails = () => {
                 <div className="mt-6 space-y-5">
                   {education.map((item, index) => (
                     <div
-                      key={index}
+                      key={item._id || index}
                       className="border-l-2 border-blue-200 pl-5"
                     >
                       <h3 className="font-bold text-slate-800">
-                        {getValue(item.degree, item.qualification, item.title)}
+                        {getValue(
+                          item.degree,
+                          item.qualification,
+                          item.title
+                        )}
                       </h3>
 
                       <p className="mt-1 text-sm text-slate-600">
@@ -482,6 +526,7 @@ const CandidateDetails = () => {
             <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
               <div className="flex items-center gap-3">
                 <BriefcaseBusiness className="text-blue-600" size={22} />
+
                 <h2 className="text-xl font-bold text-slate-900">
                   Work Experience
                 </h2>
@@ -490,7 +535,7 @@ const CandidateDetails = () => {
               {experience.length > 0 ? (
                 <div className="mt-6 space-y-6">
                   {experience.map((item, index) => (
-                    <div key={index}>
+                    <div key={item._id || index}>
                       <h3 className="font-bold text-slate-800">
                         {getValue(item.position, item.role, item.title)}
                       </h3>
@@ -520,6 +565,7 @@ const CandidateDetails = () => {
             <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
               <div className="flex items-center gap-3">
                 <FolderKanban className="text-blue-600" size={22} />
+
                 <h2 className="text-xl font-bold text-slate-900">
                   Projects
                 </h2>
@@ -529,7 +575,7 @@ const CandidateDetails = () => {
                 <div className="mt-6 space-y-5">
                   {projects.map((project, index) => (
                     <div
-                      key={index}
+                      key={project._id || index}
                       className="rounded-2xl border border-slate-100 bg-slate-50 p-5"
                     >
                       <h3 className="font-bold text-slate-800">
@@ -573,7 +619,6 @@ const CandidateDetails = () => {
 
           {/* Sidebar */}
           <aside className="space-y-7">
-
             {/* Contact */}
             <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
               <h2 className="text-lg font-bold text-slate-900">
@@ -583,8 +628,10 @@ const CandidateDetails = () => {
               <div className="mt-6 space-y-5">
                 <div className="flex items-start gap-3">
                   <Mail className="mt-1 shrink-0 text-blue-600" size={18} />
+
                   <div className="min-w-0">
                     <p className="text-xs text-slate-400">Email</p>
+
                     <p className="mt-1 break-all text-sm font-medium text-slate-700">
                       {getValue(candidate.email)}
                     </p>
@@ -593,8 +640,10 @@ const CandidateDetails = () => {
 
                 <div className="flex items-start gap-3">
                   <Phone className="mt-1 shrink-0 text-blue-600" size={18} />
+
                   <div>
                     <p className="text-xs text-slate-400">Phone</p>
+
                     <p className="mt-1 text-sm font-medium text-slate-700">
                       {getValue(candidate.phone)}
                     </p>
@@ -603,8 +652,10 @@ const CandidateDetails = () => {
 
                 <div className="flex items-start gap-3">
                   <MapPin className="mt-1 shrink-0 text-blue-600" size={18} />
+
                   <div>
                     <p className="text-xs text-slate-400">Location</p>
+
                     <p className="mt-1 text-sm font-medium text-slate-700">
                       {getValue(candidate.location)}
                     </p>
@@ -622,6 +673,7 @@ const CandidateDetails = () => {
               <div className="mt-6 space-y-5">
                 <div>
                   <p className="text-xs text-slate-400">Applied for</p>
+
                   <p className="mt-1 text-sm font-semibold text-slate-800">
                     {getValue(job.title)}
                   </p>
@@ -629,6 +681,7 @@ const CandidateDetails = () => {
 
                 <div>
                   <p className="text-xs text-slate-400">Company</p>
+
                   <p className="mt-1 text-sm font-semibold text-slate-800">
                     {getValue(job.company)}
                   </p>
@@ -636,13 +689,17 @@ const CandidateDetails = () => {
 
                 <div>
                   <p className="text-xs text-slate-400">Applied date</p>
+
                   <p className="mt-1 text-sm font-semibold text-slate-800">
-                    {formatDate(application?.appliedAt)}
+                    {formatDate(application.appliedAt)}
                   </p>
                 </div>
 
                 <div>
-                  <p className="text-xs text-slate-400">Application status</p>
+                  <p className="text-xs text-slate-400">
+                    Application status
+                  </p>
+
                   <p className="mt-1 text-sm font-semibold text-slate-800">
                     {status}
                   </p>
@@ -650,6 +707,7 @@ const CandidateDetails = () => {
 
                 <div>
                   <p className="text-xs text-slate-400">Expected salary</p>
+
                   <p className="mt-1 text-sm font-semibold text-slate-800">
                     {getValue(candidate.expectedSalary)}
                   </p>
@@ -657,6 +715,7 @@ const CandidateDetails = () => {
 
                 <div>
                   <p className="text-xs text-slate-400">Availability</p>
+
                   <p className="mt-1 text-sm font-semibold text-slate-800">
                     {getValue(candidate.availability)}
                   </p>
@@ -668,6 +727,7 @@ const CandidateDetails = () => {
             <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="flex items-center gap-3">
                 <FileText className="text-blue-600" size={22} />
+
                 <h2 className="text-lg font-bold text-slate-900">
                   Candidate Resume
                 </h2>
@@ -692,6 +752,7 @@ const CandidateDetails = () => {
                 </a>
               ) : (
                 <button
+                  type="button"
                   disabled
                   className="mt-5 flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-slate-100 px-4 py-3 text-sm font-semibold text-slate-400"
                 >
@@ -705,12 +766,15 @@ const CandidateDetails = () => {
             <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="flex items-center gap-3">
                 <MessageSquare className="text-blue-600" size={21} />
+
                 <div>
                   <h2 className="font-bold text-slate-900">
                     Candidate Feedback
                   </h2>
+
                   <p className="mt-1 text-xs text-slate-500">
-                    Share feedback that the candidate can view in their application.
+                    Share feedback that the candidate can view in their
+                    application.
                   </p>
                 </div>
               </div>
@@ -726,7 +790,9 @@ const CandidateDetails = () => {
                 <textarea
                   id="candidate-feedback"
                   value={feedbackMessage}
-                  onChange={(event) => setFeedbackMessage(event.target.value)}
+                  onChange={(event) =>
+                    setFeedbackMessage(event.target.value)
+                  }
                   maxLength={2000}
                   rows={5}
                   placeholder="Write constructive feedback about the candidate's application, skills, or interview readiness..."
@@ -740,15 +806,23 @@ const CandidateDetails = () => {
 
                   <button
                     type="submit"
-                    disabled={submittingFeedback || !feedbackMessage.trim()}
+                    disabled={
+                      submittingFeedback || !feedbackMessage.trim()
+                    }
                     className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {submittingFeedback ? (
-                      <LoaderCircle size={16} className="animate-spin" />
+                      <LoaderCircle
+                        size={16}
+                        className="animate-spin"
+                      />
                     ) : (
                       <Send size={16} />
                     )}
-                    {submittingFeedback ? "Submitting..." : "Submit Feedback"}
+
+                    {submittingFeedback
+                      ? "Submitting..."
+                      : "Submit Feedback"}
                   </button>
                 </div>
               </form>
@@ -758,7 +832,7 @@ const CandidateDetails = () => {
                   Previous feedback
                 </h3>
 
-                {Array.isArray(application?.recruiterFeedback) &&
+                {Array.isArray(application.recruiterFeedback) &&
                 application.recruiterFeedback.length > 0 ? (
                   <div className="mt-4 space-y-4">
                     {[...application.recruiterFeedback]
@@ -769,28 +843,32 @@ const CandidateDetails = () => {
                       )
                       .map((feedback, index) => (
                         <div
-                          key={feedback._id || `${feedback.createdAt}-${index}`}
+                          key={
+                            feedback._id ||
+                            `${feedback.createdAt}-${index}`
+                          }
                           className="rounded-xl bg-slate-50 p-4"
                         >
                           <p className="whitespace-pre-line text-sm leading-6 text-slate-700">
                             {feedback.message}
                           </p>
+
                           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
                             <span className="font-semibold text-slate-600">
                               {feedback.recruiter?.name || "Recruiter"}
                             </span>
+
                             <span>
                               {feedback.createdAt
-                                ? new Date(feedback.createdAt).toLocaleString(
-                                    "en-IN",
-                                    {
-                                      day: "numeric",
-                                      month: "short",
-                                      year: "numeric",
-                                      hour: "numeric",
-                                      minute: "2-digit",
-                                    }
-                                  )
+                                ? new Date(
+                                    feedback.createdAt
+                                  ).toLocaleString("en-IN", {
+                                    day: "numeric",
+                                    month: "short",
+                                    year: "numeric",
+                                    hour: "numeric",
+                                    minute: "2-digit",
+                                  })
                                 : "Date not available"}
                             </span>
                           </div>
@@ -809,14 +887,15 @@ const CandidateDetails = () => {
             <section className="rounded-3xl border border-blue-100 bg-blue-50 p-6">
               <div className="flex items-center gap-3">
                 <MessageSquare className="text-blue-600" size={21} />
+
                 <h2 className="font-bold text-blue-900">
                   Contact Candidate
                 </h2>
               </div>
 
               <p className="mt-3 text-sm leading-6 text-blue-700">
-                Direct messaging will be connected when we implement the recruiter
-                messaging module.
+                Direct messaging will be connected when we implement the
+                recruiter messaging module.
               </p>
             </section>
           </aside>
