@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -7,16 +7,15 @@ import {
   Building2,
   MapPin,
   FileText,
-  Sparkles,
-  Save,
+  ListChecks,
   LoaderCircle,
   AlertCircle,
   CheckCircle2,
+  Save,
 } from "lucide-react";
-
 import api from "../api/axios";
 
-const initialForm = {
+const emptyForm = {
   title: "",
   company: "",
   companyLogo: "",
@@ -32,12 +31,15 @@ const initialForm = {
   applicationDeadline: "",
 };
 
-const toText = (value) => {
-  if (Array.isArray(value)) return value.join(", ");
-  return typeof value === "string" ? value : "";
+const getLocalDate = () => {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 };
 
-const formatDate = (value) => {
+const toDateInput = (value) => {
   if (!value) return "";
 
   const date = new Date(value);
@@ -50,67 +52,69 @@ const formatDate = (value) => {
   return `${year}-${month}-${day}`;
 };
 
-function EditJob() {
+const toText = (value) => {
+  if (Array.isArray(value)) return value.join(", ");
+  return value || "";
+};
+
+const getJobFromResponse = (data) =>
+  data?.job || data?.data?.job || data?.data || data;
+
+export default function EditJob() {
   const { jobId } = useParams();
   const navigate = useNavigate();
 
-  const [form, setForm] = useState(initialForm);
+  const [form, setForm] = useState(emptyForm);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  useEffect(() => {
-    const fetchJob = async () => {
-      try {
-        setLoading(true);
-        setError("");
+  const fetchJob = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
 
-        const { data } = await api.get(`/jobs/${jobId}`);
+      const response = await api.get(`/jobs/${jobId}`);
+      const job = getJobFromResponse(response.data);
 
-        const job = data.job || data.data?.job || data.data || data;
-
-        if (!job || !job._id) {
-          throw new Error("Job details could not be found.");
-        }
-
-        setForm({
-          title: job.title || "",
-          company: job.company || "",
-          companyLogo: job.companyLogo || "",
-          location: job.location || "",
-          workMode: job.workMode || "On-site",
-          employmentType: job.employmentType || "Full-time",
-          experienceLevel: job.experienceLevel || "Fresher",
-          salary: job.salary === "Not disclosed" ? "" : job.salary || "",
-          description: job.description || "",
-          requirements: toText(job.requirements),
-          skills: toText(job.skills),
-          responsibilities: toText(job.responsibilities),
-          applicationDeadline: formatDate(job.applicationDeadline),
-        });
-      } catch (err) {
-        console.error("Fetch job error:", err);
-        setError(
-          err.response?.data?.message ||
-            err.message ||
-            "Unable to load this job."
-        );
-      } finally {
-        setLoading(false);
+      if (!job || !job._id) {
+        throw new Error("The requested job could not be found.");
       }
-    };
 
-    if (jobId) fetchJob();
+      setForm({
+        title: job.title || "",
+        company: job.company || "",
+        companyLogo: job.companyLogo || "",
+        location: job.location || "",
+        workMode: job.workMode || "On-site",
+        employmentType: job.employmentType || "Full-time",
+        experienceLevel: job.experienceLevel || "Fresher",
+        salary: job.salary || "",
+        description: job.description || "",
+        requirements: toText(job.requirements),
+        skills: toText(job.skills),
+        responsibilities: toText(job.responsibilities),
+        applicationDeadline: toDateInput(job.applicationDeadline),
+      });
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          err.message ||
+          "Unable to load this job."
+      );
+    } finally {
+      setLoading(false);
+    }
   }, [jobId]);
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
+  useEffect(() => {
+    fetchJob();
+  }, [fetchJob]);
 
-    setForm((previous) => ({
-      ...previous,
-      [name]: value,
-    }));
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    setForm((previous) => ({ ...previous, [name]: value }));
   };
 
   const splitList = (value) =>
@@ -119,9 +123,8 @@ function EditJob() {
       .map((item) => item.trim())
       .filter(Boolean);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
+  const handleSubmit = async (event) => {
+    event.preventDefault();
     setError("");
     setSuccess("");
 
@@ -131,11 +134,19 @@ function EditJob() {
       !form.location.trim() ||
       !form.description.trim()
     ) {
-      setError("Please fill in all required fields.");
+      setError("Please complete all required fields.");
       return;
     }
 
-    const jobData = {
+    if (
+      form.applicationDeadline &&
+      form.applicationDeadline < getLocalDate()
+    ) {
+      setError("Application deadline cannot be in the past.");
+      return;
+    }
+
+    const payload = {
       title: form.title.trim(),
       company: form.company.trim(),
       companyLogo: form.companyLogo.trim(),
@@ -154,24 +165,19 @@ function EditJob() {
     try {
       setSaving(true);
 
-      const { data } = await api.put(`/jobs/${jobId}`, jobData);
+      const response = await api.put(`/jobs/${jobId}`, payload);
 
-      if (data.success === false) {
-        setError(data.message || "Unable to update the job.");
-        return;
+      if (response.data?.success === false) {
+        throw new Error(response.data?.message || "Unable to update job.");
       }
 
-      setSuccess("Job details updated successfully!");
-
-      setTimeout(() => {
-        navigate("/recruiter/jobs");
-      }, 900);
+      setSuccess("Job listing updated successfully.");
+      window.setTimeout(() => navigate("/recruiter/jobs"), 900);
     } catch (err) {
-      console.error("Update job error:", err);
-
       setError(
         err.response?.data?.message ||
-          "Something went wrong while updating the job."
+          err.message ||
+          "Unable to update this job. Please try again."
       );
     } finally {
       setSaving(false);
@@ -179,158 +185,138 @@ function EditJob() {
   };
 
   const inputClass =
-    "mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50";
+    "mt-2 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100";
 
-  const labelClass = "text-sm font-semibold text-slate-700";
+  const labelClass = "text-sm font-semibold text-gray-700";
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        <div className="flex items-center gap-3 text-sm font-semibold text-slate-600">
-          <LoaderCircle size={22} className="animate-spin text-indigo-600" />
-          Loading job details...
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <div className="flex items-center gap-3 text-gray-600">
+          <LoaderCircle className="h-6 w-6 animate-spin text-indigo-600" />
+          <span>Loading job details...</span>
         </div>
       </div>
     );
   }
 
-  if (error && !form.title && !form.company) {
+  if (error && !form.title) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-5">
-        <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center">
-          <AlertCircle className="mx-auto mb-4 text-red-500" size={34} />
-          <h1 className="text-xl font-bold text-slate-900">
+      <div className="min-h-screen bg-gray-50 px-4 py-12">
+        <div className="mx-auto max-w-xl rounded-2xl border border-gray-100 bg-white p-8 text-center shadow-sm">
+          <AlertCircle className="mx-auto h-10 w-10 text-red-500" />
+          <h1 className="mt-4 text-xl font-bold text-gray-900">
             Unable to load job
           </h1>
-          <p className="mt-2 text-sm text-slate-500">{error}</p>
-          <Link
-            to="/recruiter/jobs"
-            className="mt-6 inline-flex rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700"
-          >
-            Back to Manage Jobs
-          </Link>
+          <p className="mt-2 text-sm text-gray-600">{error}</p>
+          <div className="mt-6 flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={fetchJob}
+              className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+            >
+              Try Again
+            </button>
+            <Link
+              to="/recruiter/jobs"
+              className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+            >
+              Back to Jobs
+            </Link>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <nav className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
-          <Link to="/" className="text-2xl font-black text-indigo-600">
-            CareerAI<span className="text-slate-900">.</span>
-          </Link>
-
-          <div className="hidden items-center gap-7 md:flex">
-            <Link
-              to="/recruiter-dashboard"
-              className="text-sm font-medium text-slate-600 hover:text-indigo-600"
-            >
-              Dashboard
-            </Link>
-            <Link
-              to="/recruiter/jobs"
-              className="text-sm font-semibold text-indigo-600"
-            >
-              Manage Jobs
-            </Link>
-            <Link
-              to="/recruiter/jobs/create"
-              className="text-sm font-medium text-slate-600 hover:text-indigo-600"
-            >
-              Post a Job
-            </Link>
-          </div>
-        </div>
-      </nav>
-
-      <main className="mx-auto max-w-5xl px-5 py-9">
+    <div className="min-h-screen bg-gray-50 px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-4xl">
         <Link
           to="/recruiter/jobs"
-          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-indigo-600"
+          className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-indigo-600"
         >
-          <ArrowLeft size={17} />
+          <ArrowLeft className="h-4 w-4" />
           Back to Manage Jobs
         </Link>
 
-        <section className="mb-8">
-          <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-indigo-600">
-            <Sparkles size={17} />
-            Recruiter workspace
+        <div className="mb-7">
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-600">
+            <BriefcaseBusiness className="h-6 w-6" />
           </div>
-
-          <h1 className="text-3xl font-black tracking-tight sm:text-4xl">
-            Edit job
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
+            Edit Job Listing
           </h1>
-          <p className="mt-2 text-slate-500">
-            Update the opportunity details and keep your listing accurate.
+          <p className="mt-2 text-sm text-gray-500">
+            Update the job information and save your changes.
           </p>
-        </section>
+        </div>
 
         {error && (
-          <div className="mb-6 flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            <AlertCircle size={19} />
+          <div className="mb-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
             {error}
           </div>
         )}
 
         {success && (
-          <div className="mb-6 flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
-            <CheckCircle2 size={19} />
+          <div className="mb-5 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
             {success}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-7">
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
-            <div className="mb-6 flex items-center gap-3">
-              <div className="rounded-xl bg-indigo-50 p-3 text-indigo-600">
-                <BriefcaseBusiness size={21} />
-              </div>
-              <div>
-                <h2 className="text-lg font-bold">Basic information</h2>
-                <p className="text-sm text-slate-500">
-                  Update the main details about this position.
-                </p>
-              </div>
+        <form
+          onSubmit={handleSubmit}
+          className="space-y-6 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-8"
+        >
+          <section>
+            <div className="mb-5 flex items-center gap-2">
+              <Building2 className="h-5 w-5 text-indigo-600" />
+              <h2 className="font-semibold text-gray-900">
+                Basic Information
+              </h2>
             </div>
 
             <div className="grid gap-5 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className={labelClass}>Job title *</label>
+              <div>
+                <label className={labelClass} htmlFor="title">
+                  Job Title <span className="text-red-500">*</span>
+                </label>
                 <input
+                  id="title"
                   name="title"
                   value={form.title}
                   onChange={handleChange}
-                  placeholder="e.g. MERN Stack Developer"
-                  className={inputClass}
                   required
+                  maxLength={120}
+                  className={inputClass}
                 />
               </div>
 
               <div>
-                <label className={labelClass}>Company name *</label>
-                <div className="relative">
-                  <Building2
-                    size={17}
-                    className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-                  />
-                  <input
-                    name="company"
-                    value={form.company}
-                    onChange={handleChange}
-                    placeholder="Company name"
-                    className={`${inputClass} pl-11`}
-                    required
-                  />
-                </div>
+                <label className={labelClass} htmlFor="company">
+                  Company Name <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="company"
+                  name="company"
+                  value={form.company}
+                  onChange={handleChange}
+                  required
+                  maxLength={120}
+                  className={inputClass}
+                />
               </div>
 
               <div>
-                <label className={labelClass}>Company logo URL</label>
+                <label className={labelClass} htmlFor="companyLogo">
+                  Company Logo URL
+                </label>
                 <input
+                  id="companyLogo"
                   name="companyLogo"
+                  type="url"
                   value={form.companyLogo}
                   onChange={handleChange}
                   placeholder="https://example.com/logo.png"
@@ -338,185 +324,221 @@ function EditJob() {
                 />
               </div>
 
-              <div className="sm:col-span-2">
-                <label className={labelClass}>Job location *</label>
+              <div>
+                <label className={labelClass} htmlFor="location">
+                  Job Location <span className="text-red-500">*</span>
+                </label>
                 <div className="relative">
-                  <MapPin
-                    size={17}
-                    className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-                  />
+                  <MapPin className="absolute left-3 top-[26px] h-4 w-4 text-gray-400" />
                   <input
+                    id="location"
                     name="location"
                     value={form.location}
                     onChange={handleChange}
-                    placeholder="e.g. Bengaluru, India"
-                    className={`${inputClass} pl-11`}
                     required
+                    maxLength={120}
+                    className={`${inputClass} pl-10`}
                   />
                 </div>
               </div>
             </div>
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
-            <div className="mb-6">
-              <h2 className="text-lg font-bold">Job details</h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Update employment type and experience requirements.
-              </p>
+          <div className="border-t border-gray-100" />
+
+          <section>
+            <div className="mb-5 flex items-center gap-2">
+              <BriefcaseBusiness className="h-5 w-5 text-indigo-600" />
+              <h2 className="font-semibold text-gray-900">
+                Employment Details
+              </h2>
             </div>
 
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
-                <label className={labelClass}>Work mode</label>
+                <label className={labelClass} htmlFor="workMode">
+                  Work Mode
+                </label>
                 <select
+                  id="workMode"
                   name="workMode"
                   value={form.workMode}
                   onChange={handleChange}
                   className={inputClass}
                 >
-                  <option value="On-site">On-site</option>
-                  <option value="Remote">Remote</option>
-                  <option value="Hybrid">Hybrid</option>
+                  <option>On-site</option>
+                  <option>Remote</option>
+                  <option>Hybrid</option>
                 </select>
               </div>
 
               <div>
-                <label className={labelClass}>Employment type</label>
+                <label className={labelClass} htmlFor="employmentType">
+                  Employment Type
+                </label>
                 <select
+                  id="employmentType"
                   name="employmentType"
                   value={form.employmentType}
                   onChange={handleChange}
                   className={inputClass}
                 >
-                  <option value="Full-time">Full-time</option>
-                  <option value="Part-time">Part-time</option>
-                  <option value="Internship">Internship</option>
-                  <option value="Contract">Contract</option>
-                  <option value="Freelance">Freelance</option>
+                  <option>Full-time</option>
+                  <option>Part-time</option>
+                  <option>Internship</option>
+                  <option>Contract</option>
+                  <option>Freelance</option>
                 </select>
               </div>
 
               <div>
-                <label className={labelClass}>Experience level</label>
+                <label className={labelClass} htmlFor="experienceLevel">
+                  Experience Level
+                </label>
                 <select
+                  id="experienceLevel"
                   name="experienceLevel"
                   value={form.experienceLevel}
                   onChange={handleChange}
                   className={inputClass}
                 >
-                  <option value="Fresher">Fresher</option>
-                  <option value="Entry Level">Entry Level</option>
-                  <option value="Junior">Junior</option>
-                  <option value="Mid Level">Mid Level</option>
-                  <option value="Senior">Senior</option>
-                  <option value="Lead">Lead</option>
+                  <option>Fresher</option>
+                  <option>Entry Level</option>
+                  <option>Junior</option>
+                  <option>Mid Level</option>
+                  <option>Senior</option>
+                  <option>Lead</option>
                 </select>
               </div>
 
               <div>
-                <label className={labelClass}>Salary</label>
+                <label className={labelClass} htmlFor="salary">
+                  Salary
+                </label>
                 <input
+                  id="salary"
                   name="salary"
                   value={form.salary}
                   onChange={handleChange}
+                  maxLength={100}
                   placeholder="e.g. ₹4–7 LPA"
                   className={inputClass}
                 />
               </div>
 
               <div>
-                <label className={labelClass}>Application deadline</label>
+                <label className={labelClass} htmlFor="applicationDeadline">
+                  Application Deadline
+                </label>
                 <input
-                  type="date"
+                  id="applicationDeadline"
                   name="applicationDeadline"
+                  type="date"
+                  min={getLocalDate()}
                   value={form.applicationDeadline}
                   onChange={handleChange}
-                  min={new Date().toISOString().split("T")[0]}
                   className={inputClass}
                 />
               </div>
             </div>
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
-            <div className="mb-6 flex items-center gap-3">
-              <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
-                <FileText size={21} />
-              </div>
-              <div>
-                <h2 className="text-lg font-bold">Job description</h2>
-                <p className="text-sm text-slate-500">
-                  Update the role, responsibilities and requirements.
-                </p>
-              </div>
+          <div className="border-t border-gray-100" />
+
+          <section>
+            <div className="mb-5 flex items-center gap-2">
+              <FileText className="h-5 w-5 text-indigo-600" />
+              <h2 className="font-semibold text-gray-900">
+                Job Description
+              </h2>
+            </div>
+
+            <label className={labelClass} htmlFor="description">
+              Description <span className="text-red-500">*</span>
+            </label>
+            <textarea
+              id="description"
+              name="description"
+              value={form.description}
+              onChange={handleChange}
+              required
+              minLength={20}
+              rows={7}
+              maxLength={10000}
+              className={`${inputClass} resize-y`}
+            />
+            <p className="mt-1 text-right text-xs text-gray-400">
+              {form.description.length}/10000
+            </p>
+          </section>
+
+          <div className="border-t border-gray-100" />
+
+          <section>
+            <div className="mb-5 flex items-center gap-2">
+              <ListChecks className="h-5 w-5 text-indigo-600" />
+              <h2 className="font-semibold text-gray-900">
+                Requirements & Skills
+              </h2>
             </div>
 
             <div className="space-y-5">
               <div>
-                <label className={labelClass}>Description *</label>
+                <label className={labelClass} htmlFor="requirements">
+                  Requirements
+                </label>
                 <textarea
-                  name="description"
-                  value={form.description}
-                  onChange={handleChange}
-                  placeholder="Describe the role, team and opportunity..."
-                  rows={6}
-                  className={inputClass}
-                  required
-                />
-              </div>
-
-              <div>
-                <label className={labelClass}>Responsibilities</label>
-                <textarea
-                  name="responsibilities"
-                  value={form.responsibilities}
-                  onChange={handleChange}
-                  placeholder="Build React interfaces, develop APIs, collaborate with the team..."
-                  rows={4}
-                  className={inputClass}
-                />
-                <p className="mt-2 text-xs text-slate-400">
-                  Separate each responsibility with a comma.
-                </p>
-              </div>
-
-              <div>
-                <label className={labelClass}>Requirements</label>
-                <textarea
+                  id="requirements"
                   name="requirements"
                   value={form.requirements}
                   onChange={handleChange}
-                  placeholder="Bachelor's degree, JavaScript knowledge, problem-solving..."
-                  rows={4}
-                  className={inputClass}
+                  rows={3}
+                  className={`${inputClass} resize-y`}
                 />
-                <p className="mt-2 text-xs text-slate-400">
-                  Separate each requirement with a comma.
+                <p className="mt-1 text-xs text-gray-400">
+                  Separate items with commas.
                 </p>
               </div>
 
               <div>
-                <label className={labelClass}>Required skills</label>
-                <textarea
+                <label className={labelClass} htmlFor="skills">
+                  Required Skills
+                </label>
+                <input
+                  id="skills"
                   name="skills"
                   value={form.skills}
                   onChange={handleChange}
-                  placeholder="React, Node.js, Express.js, MongoDB"
-                  rows={3}
                   className={inputClass}
                 />
-                <p className="mt-2 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-gray-400">
                   Separate skills with commas.
+                </p>
+              </div>
+
+              <div>
+                <label className={labelClass} htmlFor="responsibilities">
+                  Responsibilities
+                </label>
+                <textarea
+                  id="responsibilities"
+                  name="responsibilities"
+                  value={form.responsibilities}
+                  onChange={handleChange}
+                  rows={3}
+                  className={`${inputClass} resize-y`}
+                />
+                <p className="mt-1 text-xs text-gray-400">
+                  Separate items with commas.
                 </p>
               </div>
             </div>
           </section>
 
-          <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
+          <div className="flex flex-col-reverse gap-3 border-t border-gray-100 pt-6 sm:flex-row sm:justify-end">
             <Link
               to="/recruiter/jobs"
-              className="rounded-xl border border-slate-200 bg-white px-6 py-3 text-center text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+              className="inline-flex items-center justify-center rounded-xl border border-gray-200 px-5 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50"
             >
               Cancel
             </Link>
@@ -524,25 +546,23 @@ function EditJob() {
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-7 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {saving ? (
                 <>
-                  <LoaderCircle size={18} className="animate-spin" />
-                  Saving changes...
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                  Saving Changes...
                 </>
               ) : (
                 <>
-                  <Save size={18} />
-                  Save changes
+                  <Save className="h-4 w-4" />
+                  Save Changes
                 </>
               )}
             </button>
           </div>
         </form>
-      </main>
+      </div>
     </div>
   );
 }
-
-export default EditJob;
