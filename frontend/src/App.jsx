@@ -1,5 +1,5 @@
 
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Link } from "react-router-dom";
 
 import Home from "./pages/Home";
 import Login from "./pages/Login";
@@ -13,7 +13,6 @@ import ResumeBuilder from "./pages/ResumeBuilder";
 import ResumeEnhancer from "./pages/ResumeEnhancer";
 import Profile from "./pages/Profile";
 
-// Recruiter pages
 import RecruiterDashboard from "./pages/RecruiterDashboard";
 import CreateJob from "./pages/CreateJob";
 import ManageJobs from "./pages/ManageJobs";
@@ -28,22 +27,31 @@ import CandidateDetails from "./pages/CandidateDetails";
 import RecruiterInterviews from "./pages/RecruiterInterviews";
 import EditJob from "./pages/EditJob";
 
+import ProtectedRoute from "./components/ProtectedRoute";
+
+const jobSeekerRoles = ["job_seeker"];
+const recruiterRoles = ["recruiter", "admin"];
+const allRoles = ["job_seeker", "recruiter", "admin"];
+
 function NotFound() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-gray-50 px-4 text-center">
       <h1 className="text-7xl font-bold text-indigo-600">404</h1>
+
       <h2 className="mt-4 text-2xl font-bold text-gray-900">
         Page Not Found
       </h2>
+
       <p className="mt-2 max-w-md text-sm text-gray-500">
         The page you're looking for doesn't exist or may have been moved.
       </p>
-      <a
-        href="/"
+
+      <Link
+        to="/"
         className="mt-6 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700"
       >
         Back to Home
-      </a>
+      </Link>
     </div>
   );
 }
@@ -51,64 +59,190 @@ function NotFound() {
 function App() {
   return (
     <Routes>
-      {/* Public */}
+      {/* Public routes */}
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
 
-      {/* Job seeker */}
-      <Route path="/dashboard" element={<Dashboard />} />
-      <Route path="/profile-setup" element={<ProfileSetup />} />
-      <Route path="/profile" element={<Profile />} />
-
-      {/* Jobs */}
+      {/* Public job browsing */}
       <Route path="/jobs" element={<Jobs />} />
       <Route path="/jobs/:id" element={<JobDetails />} />
-      <Route path="/saved-jobs" element={<SavedJobs />} />
+
+      {/* Job seeker routes */}
+      <Route
+        path="/dashboard"
+        element={
+          <ProtectedRoute allowedRoles={jobSeekerRoles}>
+            <Dashboard />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/profile-setup"
+        element={
+          <ProtectedRoute allowedRoles={jobSeekerRoles}>
+            <ProfileSetup />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute allowedRoles={allRoles}>
+            <Profile />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/saved-jobs"
+        element={
+          <ProtectedRoute allowedRoles={jobSeekerRoles}>
+            <SavedJobs />
+          </ProtectedRoute>
+        }
+      />
 
       {/* Resume */}
-      <Route path="/resume-builder" element={<ResumeBuilder />} />
-      <Route path="/resume-enhancer" element={<ResumeEnhancer />} />
+      <Route
+        path="/resume-builder"
+        element={
+          <ProtectedRoute allowedRoles={jobSeekerRoles}>
+            <ResumeBuilder />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/resume-enhancer"
+        element={
+          <ProtectedRoute allowedRoles={jobSeekerRoles}>
+            <ResumeEnhancer />
+          </ProtectedRoute>
+        }
+      />
 
       {/* Job seeker applications */}
-      <Route path="/my-applications" element={<MyApplications />} />
-      <Route path="/jobs/:id/apply" element={<JobApplication />} />
-      <Route path="/applications/:id" element={<ApplicationDetails />} />
+      <Route
+        path="/my-applications"
+        element={
+          <ProtectedRoute allowedRoles={jobSeekerRoles}>
+            <MyApplications />
+          </ProtectedRoute>
+        }
+      />
 
-      {/* Recruiter */}
+      <Route
+        path="/jobs/:id/apply"
+        element={
+          <ProtectedRoute allowedRoles={jobSeekerRoles}>
+            <JobApplication />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/applications/:id"
+        element={
+          <ProtectedRoute allowedRoles={jobSeekerRoles}>
+            <ApplicationDetails />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Recruiter routes */}
       <Route
         path="/recruiter-dashboard"
-        element={<RecruiterDashboard />}
+        element={
+          <ProtectedRoute allowedRoles={recruiterRoles}>
+            <RecruiterDashboard />
+          </ProtectedRoute>
+        }
       />
-      <Route path="/recruiter/jobs" element={<ManageJobs />} />
-      <Route path="/recruiter/jobs/create" element={<CreateJob />} />
+
+      <Route
+        path="/recruiter/jobs"
+        element={
+          <ProtectedRoute allowedRoles={recruiterRoles}>
+            <ManageJobs />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/recruiter/jobs/create"
+        element={
+          <ProtectedRoute allowedRoles={recruiterRoles}>
+            <CreateJob />
+          </ProtectedRoute>
+        }
+      />
+
       <Route
         path="/recruiter/jobs/:jobId/edit"
-        element={<EditJob />}
+        element={
+          <ProtectedRoute allowedRoles={recruiterRoles}>
+            <EditJob />
+          </ProtectedRoute>
+        }
       />
+
       <Route
         path="/recruiter/jobs/:jobId/applications"
-        element={<RecruiterApplications />}
+        element={
+          <ProtectedRoute allowedRoles={recruiterRoles}>
+            <RecruiterApplications />
+          </ProtectedRoute>
+        }
       />
+
       <Route
         path="/recruiter/applications/:id"
-        element={<CandidateDetails />}
+        element={
+          <ProtectedRoute allowedRoles={recruiterRoles}>
+            <CandidateDetails />
+          </ProtectedRoute>
+        }
       />
+
       <Route
         path="/recruiter/analytics"
-        element={<RecruiterAnalytics />}
+        element={
+          <ProtectedRoute allowedRoles={recruiterRoles}>
+            <RecruiterAnalytics />
+          </ProtectedRoute>
+        }
       />
+
       <Route
         path="/recruiter/settings"
-        element={<RecruiterSettings />}
+        element={
+          <ProtectedRoute allowedRoles={recruiterRoles}>
+            <RecruiterSettings />
+          </ProtectedRoute>
+        }
       />
+
       <Route
         path="/recruiter/interviews"
-        element={<RecruiterInterviews />}
+        element={
+          <ProtectedRoute allowedRoles={recruiterRoles}>
+            <RecruiterInterviews />
+          </ProtectedRoute>
+        }
       />
 
       {/* Notifications */}
-      <Route path="/notifications" element={<Notifications />} />
+      <Route
+        path="/notifications"
+        element={
+          <ProtectedRoute allowedRoles={allRoles}>
+            <Notifications />
+          </ProtectedRoute>
+        }
+      />
 
       {/* Unknown routes */}
       <Route path="*" element={<NotFound />} />
