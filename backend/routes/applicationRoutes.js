@@ -1,3 +1,4 @@
+
 import express from "express";
 
 import {
@@ -10,6 +11,10 @@ import {
   withdrawApplication,
 } from "../controllers/applicationController.js";
 
+import { uploadResume as uploadResumeController } from "../controllers/resumeController.js";
+
+import uploadResume from "../middleware/resumeUploadMiddleware.js";
+
 import {
   protect,
   authorizeRoles,
@@ -20,8 +25,21 @@ const router = express.Router();
 // All application routes require authentication.
 router.use(protect);
 
-// Job seeker routes.
-router.post("/:jobId", authorizeRoles("job_seeker"), applyToJob);
+// Job seeker resume upload.
+// Keep this before /:jobId to prevent route conflicts.
+router.post(
+  "/upload-resume",
+  authorizeRoles("job_seeker"),
+  uploadResume,
+  uploadResumeController
+);
+
+// Job seeker application routes.
+router.post(
+  "/:jobId",
+  authorizeRoles("job_seeker"),
+  applyToJob
+);
 
 router.get(
   "/my-applications",
@@ -54,8 +72,8 @@ router.post(
   addRecruiterFeedback
 );
 
-// Application details: applicant, recruiter, or admin.
-// Keep this after the more specific routes above.
+// Application details.
+// Keep this after the more specific routes.
 router.get(
   "/:applicationId",
   authorizeRoles("job_seeker", "recruiter", "admin"),
