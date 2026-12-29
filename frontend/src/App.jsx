@@ -1,9 +1,12 @@
 
 import { Routes, Route, Link } from "react-router-dom";
 
+// Public pages
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+
+// Job seeker pages
 import ProfileSetup from "./pages/ProfileSetup";
 import Jobs from "./pages/Jobs";
 import JobDetails from "./pages/JobDetails";
@@ -12,23 +15,28 @@ import Dashboard from "./pages/Dashboard";
 import ResumeBuilder from "./pages/ResumeBuilder";
 import ResumeEnhancer from "./pages/ResumeEnhancer";
 import Profile from "./pages/Profile";
+import MyApplications from "./pages/MyApplications";
+import JobApplication from "./pages/JobApplication";
+import ApplicationDetails from "./pages/ApplicationDetails";
 
+// Recruiter pages
 import RecruiterDashboard from "./pages/RecruiterDashboard";
 import CreateJob from "./pages/CreateJob";
 import ManageJobs from "./pages/ManageJobs";
 import RecruiterAnalytics from "./pages/RecruiterAnalytics";
 import RecruiterSettings from "./pages/RecruiterSettings";
 import RecruiterApplications from "./pages/RecruiterApplications";
-import MyApplications from "./pages/MyApplications";
-import JobApplication from "./pages/JobApplication";
-import ApplicationDetails from "./pages/ApplicationDetails";
-import Notifications from "./pages/Notifications";
 import CandidateDetails from "./pages/CandidateDetails";
 import RecruiterInterviews from "./pages/RecruiterInterviews";
 import EditJob from "./pages/EditJob";
 
-import ProtectedRoute from "./components/ProtectedRoute";
+// Shared pages
+import Notifications from "./pages/Notifications";
 
+// Protected route
+import ProtectedRoute from "./components/profile/ProtectedRoute";
+
+// User roles
 const jobSeekerRoles = ["job_seeker"];
 const recruiterRoles = ["recruiter", "admin"];
 const allRoles = ["job_seeker", "recruiter", "admin"];
@@ -59,16 +67,30 @@ function NotFound() {
 function App() {
   return (
     <Routes>
-      {/* Public routes */}
+      {/* ================= PUBLIC ROUTES ================= */}
+
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
 
-      {/* Public job browsing */}
+      {/* ================= PUBLIC JOB ROUTES ================= */}
+
       <Route path="/jobs" element={<Jobs />} />
+
+      {/* Keep the more specific application route before job details */}
+      <Route
+        path="/jobs/:id/apply"
+        element={
+          <ProtectedRoute allowedRoles={jobSeekerRoles}>
+            <JobApplication />
+          </ProtectedRoute>
+        }
+      />
+
       <Route path="/jobs/:id" element={<JobDetails />} />
 
-      {/* Job seeker routes */}
+      {/* ================= JOB SEEKER ROUTES ================= */}
+
       <Route
         path="/dashboard"
         element={
@@ -105,7 +127,8 @@ function App() {
         }
       />
 
-      {/* Resume */}
+      {/* ================= RESUME ROUTES ================= */}
+
       <Route
         path="/resume-builder"
         element={
@@ -124,21 +147,13 @@ function App() {
         }
       />
 
-      {/* Job seeker applications */}
+      {/* ================= APPLICATION ROUTES ================= */}
+
       <Route
         path="/my-applications"
         element={
           <ProtectedRoute allowedRoles={jobSeekerRoles}>
             <MyApplications />
-          </ProtectedRoute>
-        }
-      />
-
-      <Route
-        path="/jobs/:id/apply"
-        element={
-          <ProtectedRoute allowedRoles={jobSeekerRoles}>
-            <JobApplication />
           </ProtectedRoute>
         }
       />
@@ -152,7 +167,8 @@ function App() {
         }
       />
 
-      {/* Recruiter routes */}
+      {/* ================= RECRUITER ROUTES ================= */}
+
       <Route
         path="/recruiter-dashboard"
         element={
@@ -234,7 +250,8 @@ function App() {
         }
       />
 
-      {/* Notifications */}
+      {/* ================= SHARED ROUTES ================= */}
+
       <Route
         path="/notifications"
         element={
@@ -244,7 +261,8 @@ function App() {
         }
       />
 
-      {/* Unknown routes */}
+      {/* ================= 404 ROUTE ================= */}
+
       <Route path="*" element={<NotFound />} />
     </Routes>
   );
