@@ -14,16 +14,125 @@ const createNotificationSafely = async (notificationData) => {
   }
 };
 
+// Safely normalize applicant-submitted details.
+const normalizeApplicantDetails = (details = {}) => {
+  const fields = [
+    "fullName",
+    "email",
+    "phone",
+    "expectedSalary",
+    "noticePeriod",
+  ];
+
+  const limits = {
+    fullName: 120,
+    email: 254,
+    phone: 30,
+    expectedSalary: 100,
+    noticePeriod: 100,
+  };
+
+  const normalized = {};
+
+  for (const field of fields) {
+    const value = details[field];
+
+    if (value === undefined || value === null) {
+      normalized[field] = "";
+      continue;
+    }
+
+    if (typeof value !== "string") {
+      throw new Error(`${field} must be a text value.`);
+    }
+
+    const trimmed = value.trim();
+
+    if (trimmed.length > limits[field]) {
+      throw new Error(`${field} exceeds the maximum allowed length.`);
+    }
+
+    normalized[field] =
+      field === "email" ? trimmed.toLowerCase() : trimmed;
+  }
+
+  if (
+    normalized.email &&
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized.email)
+  ) {
+    throw new Error("Please provide a valid email address.");
+  }
+
+  return normalized;
+};
+
 // Apply for a job
 export const applyToJob = async (req, res) => {
   try {
     const { jobId } = req.params;
-    const { coverLetter, resumeUrl } = req.body;
+
+    const {
+      coverLetter,
+      resumeUrl,
+      fullName,
+      email,
+      phone,
+      expectedSalary,
+      noticePeriod,
+      applicantDetails: submittedDetails,
+    } = req.body;
 
     if (!mongoose.Types.ObjectId.isValid(jobId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid job ID.",
+      });
+    }
+
+    if (coverLetter !== undefined && typeof coverLetter !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Cover letter must be a text value.",
+      });
+    }
+
+    if (coverLetter && coverLetter.length > 5000) {
+      return res.status(400).json({
+        success: false,
+        message: "Cover letter cannot exceed 5000 characters.",
+      });
+    }
+
+    if (resumeUrl !== undefined && typeof resumeUrl !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Resume URL must be a text value.",
+      });
+    }
+
+    if (resumeUrl && resumeUrl.length > 2048) {
+      return res.status(400).json({
+        success: false,
+        message: "Resume URL is too long.",
+      });
+    }
+
+    let applicantDetails;
+
+    try {
+      applicantDetails = normalizeApplicantDetails({
+        ...(submittedDetails || {}),
+        fullName: fullName ?? submittedDetails?.fullName,
+        email: email ?? submittedDetails?.email,
+        phone: phone ?? submittedDetails?.phone,
+        expectedSalary:
+          expectedSalary ?? submittedDetails?.expectedSalary,
+        noticePeriod: noticePeriod ?? submittedDetails?.noticePeriod,
+      });
+    } catch (validationError) {
+      return res.status(400).json({
+        success: false,
+        message: validationError.message,
       });
     }
 
@@ -61,8 +170,9 @@ export const applyToJob = async (req, res) => {
     const application = await Application.create({
       job: jobId,
       applicant: req.user._id,
-      coverLetter: coverLetter || "",
-      resumeUrl: resumeUrl || "",
+      applicantDetails,
+      coverLetter: coverLetter?.trim() || "",
+      resumeUrl: resumeUrl?.trim() || "",
       status: "Pending",
       statusHistory: [
         {
@@ -290,10 +400,10 @@ export const updateApplicationStatus = async (req, res) => {
       });
     }
 
-    if (application.status === "Withdrawn") {
+    if (["Withdrawn", "Accepted", "Rejected"].includes(application.status)) {
       return res.status(400).json({
         success: false,
-        message: "A withdrawn application cannot be updated.",
+        message: "This application is already in a final status.",
       });
     }
 
