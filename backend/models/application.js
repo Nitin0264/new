@@ -53,6 +53,43 @@ const recruiterFeedbackSchema = new mongoose.Schema(
   }
 );
 
+const applicantDetailsSchema = new mongoose.Schema(
+  {
+    fullName: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 120,
+    },
+    email: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: "",
+      maxlength: 254,
+    },
+    phone: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 30,
+    },
+    expectedSalary: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 100,
+    },
+    noticePeriod: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 100,
+    },
+  },
+  { _id: false }
+);
+
 const applicationSchema = new mongoose.Schema(
   {
     job: {
@@ -67,14 +104,22 @@ const applicationSchema = new mongoose.Schema(
       required: true,
     },
 
+    applicantDetails: {
+      type: applicantDetailsSchema,
+      default: () => ({}),
+    },
+
     coverLetter: {
       type: String,
       default: "",
+      trim: true,
+      maxlength: 5000,
     },
 
     resumeUrl: {
       type: String,
       default: "",
+      trim: true,
     },
 
     status: {
