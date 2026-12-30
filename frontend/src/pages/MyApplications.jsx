@@ -274,7 +274,9 @@ export default function MyApplications() {
             </h2>
 
             <p className="mt-1 text-sm text-slate-500">
-              {loading ? "Loading applications..." : `${filteredApplications.length} applications found`}
+              {loading
+                ? "Loading applications..."
+                : `${filteredApplications.length} applications found`}
             </p>
           </div>
 
@@ -289,6 +291,7 @@ export default function MyApplications() {
             <div className="divide-y divide-slate-100">
               {filteredApplications.map((application) => {
                 const job = application.job || {};
+
                 const canWithdraw = [
                   "Pending",
                   "Reviewed",
@@ -335,7 +338,9 @@ export default function MyApplications() {
 
                           <span className="flex items-center gap-1">
                             <CalendarDays size={14} />
-                            {formatDate(application.appliedAt || application.createdAt)}
+                            {formatDate(
+                              application.appliedAt || application.createdAt
+                            )}
                           </span>
                         </div>
                       </div>
@@ -352,7 +357,7 @@ export default function MyApplications() {
                       </span>
 
                       <Link
-                        to={`/my-applications/${application._id}`}
+                        to={`/applications/${application._id}`}
                         className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
                       >
                         <FileText size={16} />
@@ -377,7 +382,10 @@ export default function MyApplications() {
                           className="flex items-center gap-2 rounded-lg border border-red-200 px-4 py-2.5 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           {withdrawingId === application._id ? (
-                            <LoaderCircle size={16} className="animate-spin" />
+                            <LoaderCircle
+                              size={16}
+                              className="animate-spin"
+                            />
                           ) : (
                             <RotateCcw size={16} />
                           )}
