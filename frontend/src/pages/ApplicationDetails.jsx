@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -18,6 +18,7 @@ import {
   History,
   UserRound,
 } from "lucide-react";
+
 import api from "../api/axios";
 
 const statusStyles = {
@@ -78,29 +79,41 @@ function ApplicationDetails() {
   const [application, setApplication] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [withdrawing, setWithdrawing] = useState(false);
 
-  const fetchApplication = async () => {
+  const fetchApplication = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
 
       const { data } = await api.get(`/applications/${id}`);
 
+      if (!data.success || !data.application) {
+        throw new Error(
+          data.message || "Unable to find this application."
+        );
+      }
+
       setApplication(data.application);
     } catch (err) {
+      console.error("Fetch application details error:", err);
+
       setError(
         err.response?.data?.message ||
+          err.message ||
           "Unable to load application details. Please try again."
       );
+
+      setApplication(null);
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
     fetchApplication();
-  }, [id]);
+  }, [fetchApplication]);
 
   const handleWithdraw = async () => {
     const confirmed = window.confirm(
@@ -111,22 +124,34 @@ function ApplicationDetails() {
 
     try {
       setWithdrawing(true);
+      setError("");
+      setSuccessMessage("");
 
       const { data } = await api.patch(
         `/applications/${id}/withdraw`
       );
 
-      setApplication((previous) => ({
-        ...previous,
-        ...data.application,
-      }));
+      if (!data.success) {
+        throw new Error(
+          data.message || "Unable to withdraw your application."
+        );
+      }
 
-      window.alert(
+      if (data.application) {
+        setApplication(data.application);
+      } else {
+        await fetchApplication();
+      }
+
+      setSuccessMessage(
         data.message || "Application withdrawn successfully."
       );
     } catch (err) {
-      window.alert(
+      console.error("Withdraw application error:", err);
+
+      setError(
         err.response?.data?.message ||
+          err.message ||
           "Unable to withdraw your application."
       );
     } finally {
@@ -166,13 +191,23 @@ function ApplicationDetails() {
             {error || "We could not find this application."}
           </p>
 
-          <Link
-            to="/my-applications"
-            className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700"
-          >
-            <ArrowLeft size={17} />
-            Back to My Applications
-          </Link>
+          <div className="mt-6 flex flex-col gap-3">
+            <button
+              type="button"
+              onClick={fetchApplication}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              Retry
+            </button>
+
+            <Link
+              to="/my-applications"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700"
+            >
+              <ArrowLeft size={17} />
+              Back to My Applications
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -185,12 +220,12 @@ function ApplicationDetails() {
 
   const status = application.status || "Pending";
 
-  const isTerminal = ["Rejected", "Withdrawn"].includes(status);
+  const isTerminal = ["Rejected", "Withdrawn", "Accepted"].includes(status);
 
-  const canWithdraw = ![
-    "Accepted",
-    "Rejected",
-    "Withdrawn",
+  const canWithdraw = [
+    "Pending",
+    "Reviewed",
+    "Shortlisted",
   ].includes(status);
 
   const appliedDate = formatDate(
@@ -215,7 +250,9 @@ function ApplicationDetails() {
           },
         ];
 
-  const feedback = application.recruiterFeedback || [];
+  const feedback = Array.isArray(application.recruiterFeedback)
+    ? application.recruiterFeedback
+    : [];
 
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 lg:px-8">
@@ -276,7 +313,7 @@ function ApplicationDetails() {
 
         <div className="grid gap-7 lg:grid-cols-3">
           <div className="space-y-7 lg:col-span-2">
-            {/* Actual Application Timeline */}
+            {/* Application Timeline */}
             <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
               <div className="flex items-center gap-3">
                 <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
@@ -298,7 +335,9 @@ function ApplicationDetails() {
                   className={`mt-6 flex items-start gap-3 rounded-2xl p-4 ${
                     status === "Rejected"
                       ? "bg-red-50 text-red-700"
-                      : "bg-slate-100 text-slate-700"
+                      : status === "Accepted"
+                        ? "bg-green-50 text-green-700"
+                        : "bg-slate-100 text-slate-700"
                   }`}
                 >
                   {status === "Rejected" ? (
@@ -314,7 +353,9 @@ function ApplicationDetails() {
                     <p className="font-semibold">
                       {status === "Rejected"
                         ? "Application rejected"
-                        : "Application withdrawn"}
+                        : status === "Accepted"
+                          ? "Application accepted"
+                          : "Application withdrawn"}
                     </p>
 
                     <p className="mt-1 text-sm">
@@ -327,7 +368,6 @@ function ApplicationDetails() {
               <div className="mt-8 space-y-0">
                 {statusHistory.map((entry, index) => {
                   const isLatest = index === statusHistory.length - 1;
-
                   const entryStatus = entry.status || "Pending";
 
                   return (
@@ -340,11 +380,7 @@ function ApplicationDetails() {
                       )}
 
                       <div className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-600">
-                        {isLatest ? (
-                          <CheckCircle2 size={19} />
-                        ) : (
-                          <CheckCircle2 size={18} />
-                        )}
+                        <CheckCircle2 size={18} />
                       </div>
 
                       <div className="flex-1 pb-8">
@@ -352,6 +388,7 @@ function ApplicationDetails() {
                           <div>
                             <h3 className="font-semibold text-slate-900">
                               {entryStatus}
+
                               {isLatest && (
                                 <span className="ml-2 text-xs font-medium text-blue-600">
                                   Latest update
@@ -585,6 +622,18 @@ function ApplicationDetails() {
                 <FileText size={18} className="shrink-0 text-blue-600" />
                 Application submitted successfully
               </div>
+
+              {successMessage && (
+                <p className="mt-4 rounded-xl bg-green-50 p-3 text-sm text-green-700">
+                  {successMessage}
+                </p>
+              )}
+
+              {error && (
+                <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">
+                  {error}
+                </p>
+              )}
 
               {canWithdraw && (
                 <button
