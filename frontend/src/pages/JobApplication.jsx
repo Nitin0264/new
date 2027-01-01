@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import {
@@ -14,6 +13,8 @@ import {
   CheckCircle2,
   ArrowLeft,
   X,
+  LoaderCircle,
+  AlertCircle,
 } from "lucide-react";
 
 import api from "../api/axios";
@@ -41,8 +42,9 @@ export default function JobApplication() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
 
-  // Fetch actual job details
   useEffect(() => {
+    let isMounted = true;
+
     const fetchJob = async () => {
       try {
         setLoadingJob(true);
@@ -53,70 +55,80 @@ export default function JobApplication() {
         const jobData =
           response.data.job ||
           response.data.data?.job ||
+          response.data.data ||
           response.data;
 
-        if (!jobData || !jobData._id) {
+        if (!jobData?._id) {
           throw new Error("Job details could not be found.");
         }
 
-        setJob(jobData);
+        if (isMounted) setJob(jobData);
       } catch (error) {
-        setJobError(
-          error.response?.data?.message ||
-            error.message ||
-            "Failed to load job details."
-        );
+        if (isMounted) {
+          setJobError(
+            error.response?.data?.message ||
+              error.message ||
+              "Failed to load job details."
+          );
+        }
       } finally {
-        setLoadingJob(false);
+        if (isMounted) setLoadingJob(false);
       }
     };
 
-    if (id) {
-      fetchJob();
+    if (id) fetchJob();
+    else {
+      setJobError("Job ID is missing.");
+      setLoadingJob(false);
     }
+
+    return () => {
+      isMounted = false;
+    };
   }, [id]);
 
   const updateField = (field, value) => {
-    setFormData((prev) => ({
-      ...prev,
+    setFormData((previous) => ({
+      ...previous,
       [field]: value,
     }));
 
-    setErrors((prev) => ({
-      ...prev,
+    setErrors((previous) => ({
+      ...previous,
       [field]: "",
     }));
   };
 
-  const handleResume = (e) => {
-    const file = e.target.files?.[0];
+  const handleResume = (event) => {
+    const file = event.target.files?.[0];
 
     if (!file) return;
 
-    if (file.type !== "application/pdf") {
-      setErrors((prev) => ({
-        ...prev,
+    const isPdf =
+      file.type === "application/pdf" ||
+      file.name.toLowerCase().endsWith(".pdf");
+
+    if (!isPdf) {
+      setErrors((previous) => ({
+        ...previous,
         resume: "Please upload a PDF file.",
       }));
-
-      e.target.value = "";
+      event.target.value = "";
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      setErrors((prev) => ({
-        ...prev,
+      setErrors((previous) => ({
+        ...previous,
         resume: "Resume must be smaller than 5 MB.",
       }));
-
-      e.target.value = "";
+      event.target.value = "";
       return;
     }
 
     setResume(file);
-
-    setErrors((prev) => ({
-      ...prev,
+    setErrors((previous) => ({
+      ...previous,
       resume: "",
     }));
   };
@@ -128,12 +140,20 @@ export default function JobApplication() {
       newErrors.fullName = "Full name is required.";
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
       newErrors.email = "Enter a valid email address.";
     }
 
-    if (!/^\+?[0-9\s-]{10,15}$/.test(formData.phone.trim())) {
+    if (!/^\+?[0-9\s()-]{10,18}$/.test(formData.phone.trim())) {
       newErrors.phone = "Enter a valid phone number.";
+    }
+
+    if (
+      formData.expectedSalary &&
+      (!Number.isFinite(Number(formData.expectedSalary)) ||
+        Number(formData.expectedSalary) < 0)
+    ) {
+      newErrors.expectedSalary = "Enter a valid expected salary.";
     }
 
     if (!resume) {
@@ -146,18 +166,15 @@ export default function JobApplication() {
     }
 
     setErrors(newErrors);
-
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
 
     if (!validateForm()) return;
 
-    const token = localStorage.getItem("token");
-
-    if (!token) {
+    if (!localStorage.getItem("token")) {
       navigate("/login");
       return;
     }
@@ -166,21 +183,53 @@ export default function JobApplication() {
       setSubmitting(true);
       setSubmitError("");
 
-      const response = await api.post(`/applications/${id}`, {
-        coverLetter: formData.coverLetter.trim(),
-        resumeUrl: "",
-      });
+      // Step 1: Upload the selected PDF.
+      const uploadData = new FormData();
+      uploadData.append("resume", resume);
 
-      if (response.data.success) {
-        setSubmitted(true);
-      } else {
-        setSubmitError(
-          response.data.message || "Application submission failed."
+      const uploadResponse = await api.post(
+        "/applications/upload-resume",
+        uploadData
+      );
+
+      const resumeUrl =
+        uploadResponse.data?.resumeUrl ||
+        uploadResponse.data?.data?.resumeUrl ||
+        uploadResponse.data?.url ||
+        uploadResponse.data?.data?.url;
+
+      if (!resumeUrl) {
+        throw new Error(
+          "Resume upload did not return a file URL. Please try again."
         );
       }
+
+      // Step 2: Submit the application with the uploaded resume URL
+      // and the applicant details entered in this form.
+      const applicationResponse = await api.post(`/applications/${id}`, {
+        applicantDetails: {
+          fullName: formData.fullName.trim(),
+          email: formData.email.trim().toLowerCase(),
+          phone: formData.phone.trim(),
+          expectedSalary: formData.expectedSalary.trim(),
+          noticePeriod: formData.noticePeriod,
+        },
+        coverLetter: formData.coverLetter.trim(),
+        resumeUrl,
+      });
+
+      if (applicationResponse.data?.success === false) {
+        throw new Error(
+          applicationResponse.data.message ||
+            "Application submission failed."
+        );
+      }
+
+      setSubmitted(true);
     } catch (error) {
       setSubmitError(
         error.response?.data?.message ||
+          error.message ||
           "Something went wrong while submitting your application."
       );
     } finally {
@@ -191,7 +240,8 @@ export default function JobApplication() {
   if (loadingJob) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        <p className="text-sm font-medium text-slate-500">
+        <LoaderCircle className="animate-spin text-blue-600" size={32} />
+        <p className="ml-3 text-sm font-medium text-slate-500">
           Loading job details...
         </p>
       </div>
@@ -202,14 +252,13 @@ export default function JobApplication() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 px-5">
         <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center">
-          <h2 className="text-xl font-bold text-slate-900">
+          <AlertCircle className="mx-auto text-red-500" size={38} />
+          <h2 className="mt-4 text-xl font-bold text-slate-900">
             Unable to Load Job
           </h2>
-
           <p className="mt-3 text-sm text-red-500">
             {jobError || "Job not found."}
           </p>
-
           <Link
             to="/jobs"
             className="mt-6 inline-block rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700"
@@ -234,8 +283,8 @@ export default function JobApplication() {
           </h1>
 
           <p className="mt-3 text-sm leading-6 text-slate-500">
-            Your application for {job.title} at {job.company} has
-            been successfully saved.
+            Your application for {job.title} at {job.company} has been
+            successfully submitted.
           </p>
 
           <div className="mt-7 flex flex-col gap-3">
@@ -273,17 +322,14 @@ export default function JobApplication() {
           <p className="mb-2 text-sm font-semibold text-blue-600">
             CareerAI Job Application
           </p>
-
           <h1 className="text-3xl font-bold text-slate-900">
             Apply for this Position
           </h1>
-
           <p className="mt-2 text-sm text-slate-500">
             Complete your application and take the next step in your career.
           </p>
         </div>
 
-        {/* Actual Job Information */}
         <div className="mb-7 rounded-2xl border border-blue-100 bg-white p-6">
           <div className="flex items-start gap-4">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-blue-50 text-blue-600">
@@ -302,19 +348,14 @@ export default function JobApplication() {
               <h2 className="text-lg font-bold text-slate-900">
                 {job.title}
               </h2>
-
-              <p className="mt-1 text-sm text-slate-600">
-                {job.company}
-              </p>
+              <p className="mt-1 text-sm text-slate-600">{job.company}</p>
 
               <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500">
                 <span className="flex items-center gap-1">
                   <MapPin size={14} />
                   {job.location}
                 </span>
-
                 <span>{job.employmentType}</span>
-
                 <span>{job.salary}</span>
               </div>
             </div>
@@ -322,15 +363,14 @@ export default function JobApplication() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-7">
-          {/* Personal Information */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 md:p-8">
             <div className="mb-7">
               <h2 className="text-xl font-bold text-slate-900">
                 Personal Information
               </h2>
-
               <p className="mt-1 text-sm text-slate-500">
-                Provide your contact information.
+                Provide the contact details you want the recruiter to use for
+                this application.
               </p>
             </div>
 
@@ -341,12 +381,11 @@ export default function JobApplication() {
                     size={18}
                     className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
                   />
-
                   <input
                     required
                     value={formData.fullName}
-                    onChange={(e) =>
-                      updateField("fullName", e.target.value)
+                    onChange={(event) =>
+                      updateField("fullName", event.target.value)
                     }
                     placeholder="Enter your full name"
                     className="application-input pl-10"
@@ -360,13 +399,12 @@ export default function JobApplication() {
                     size={18}
                     className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
                   />
-
                   <input
                     required
                     type="email"
                     value={formData.email}
-                    onChange={(e) =>
-                      updateField("email", e.target.value)
+                    onChange={(event) =>
+                      updateField("email", event.target.value)
                     }
                     placeholder="you@example.com"
                     className="application-input pl-10"
@@ -380,13 +418,12 @@ export default function JobApplication() {
                     size={18}
                     className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
                   />
-
                   <input
                     required
                     type="tel"
                     value={formData.phone}
-                    onChange={(e) =>
-                      updateField("phone", e.target.value)
+                    onChange={(event) =>
+                      updateField("phone", event.target.value)
                     }
                     placeholder="+91 9876543210"
                     className="application-input pl-10"
@@ -394,19 +431,21 @@ export default function JobApplication() {
                 </div>
               </FormField>
 
-              <FormField label="Expected Salary (Annual)">
+              <FormField
+                label="Expected Salary (Annual)"
+                error={errors.expectedSalary}
+              >
                 <div className="relative">
                   <IndianRupee
                     size={18}
                     className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
                   />
-
                   <input
                     type="number"
                     min="0"
                     value={formData.expectedSalary}
-                    onChange={(e) =>
-                      updateField("expectedSalary", e.target.value)
+                    onChange={(event) =>
+                      updateField("expectedSalary", event.target.value)
                     }
                     placeholder="e.g. 500000"
                     className="application-input pl-10"
@@ -417,8 +456,8 @@ export default function JobApplication() {
               <FormField label="Notice Period">
                 <select
                   value={formData.noticePeriod}
-                  onChange={(e) =>
-                    updateField("noticePeriod", e.target.value)
+                  onChange={(event) =>
+                    updateField("noticePeriod", event.target.value)
                   }
                   className="application-input"
                 >
@@ -433,27 +472,22 @@ export default function JobApplication() {
             </div>
           </section>
 
-          {/* Resume Upload */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 md:p-8">
             <h2 className="text-xl font-bold text-slate-900">
               Upload Your Resume
             </h2>
-
             <p className="mt-1 text-sm text-slate-500">
               Select your latest resume in PDF format (maximum 5 MB).
             </p>
 
             <label className="mt-6 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center transition hover:border-blue-400 hover:bg-blue-50">
               <Upload size={32} className="mb-3 text-blue-600" />
-
               <span className="font-semibold text-slate-800">
                 Click to select your resume
               </span>
-
               <span className="mt-2 text-xs text-slate-500">
                 PDF files only · Maximum 5 MB
               </span>
-
               <input
                 type="file"
                 accept=".pdf,application/pdf"
@@ -464,14 +498,12 @@ export default function JobApplication() {
 
             {resume && (
               <div className="mt-4 flex items-center justify-between rounded-xl border border-green-100 bg-green-50 p-4">
-                <div className="flex items-center gap-3">
-                  <FileText size={22} className="text-green-600" />
-
-                  <div>
-                    <p className="text-sm font-semibold text-slate-800">
+                <div className="flex min-w-0 items-center gap-3">
+                  <FileText size={22} className="shrink-0 text-green-600" />
+                  <div className="min-w-0">
+                    <p className="break-all text-sm font-semibold text-slate-800">
                       {resume.name}
                     </p>
-
                     <p className="text-xs text-slate-500">
                       {(resume.size / 1024).toFixed(1)} KB
                     </p>
@@ -481,7 +513,7 @@ export default function JobApplication() {
                 <button
                   type="button"
                   onClick={() => setResume(null)}
-                  className="text-red-500 hover:text-red-700"
+                  className="ml-3 text-red-500 hover:text-red-700"
                   title="Remove resume"
                 >
                   <X size={19} />
@@ -490,23 +522,17 @@ export default function JobApplication() {
             )}
 
             {errors.resume && (
-              <p className="mt-3 text-sm text-red-500">
-                {errors.resume}
-              </p>
+              <p className="mt-3 text-sm text-red-500">{errors.resume}</p>
             )}
 
-            <p className="mt-3 text-xs text-amber-600">
-              Resume storage integration is the next step. The selected PDF
-              is not attached to the application yet.
+            <p className="mt-3 text-xs text-slate-500">
+              Your PDF will be uploaded and attached to this application when
+              you submit the form.
             </p>
           </section>
 
-          {/* Cover Letter */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 md:p-8">
-            <h2 className="text-xl font-bold text-slate-900">
-              Cover Letter
-            </h2>
-
+            <h2 className="text-xl font-bold text-slate-900">Cover Letter</h2>
             <p className="mt-1 text-sm text-slate-500">
               Explain why you are a good fit for this position.
             </p>
@@ -515,18 +541,16 @@ export default function JobApplication() {
               required
               rows={7}
               value={formData.coverLetter}
-              onChange={(e) =>
-                updateField("coverLetter", e.target.value)
+              onChange={(event) =>
+                updateField("coverLetter", event.target.value)
               }
               placeholder="Write your cover letter here..."
-              className="application-input mt-5 resize-none"
+              className="application-input mt-5 resize-y"
             />
 
             <div className="mt-2 flex justify-between gap-3">
               {errors.coverLetter ? (
-                <p className="text-xs text-red-500">
-                  {errors.coverLetter}
-                </p>
+                <p className="text-xs text-red-500">{errors.coverLetter}</p>
               ) : (
                 <p className="text-xs text-slate-400">
                   Minimum 30 characters.
@@ -539,14 +563,13 @@ export default function JobApplication() {
             </div>
           </section>
 
-          {/* Submission Error */}
           {submitError && (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
+            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
+              <AlertCircle size={18} className="mt-0.5 shrink-0" />
               {submitError}
             </div>
           )}
 
-          {/* Submit */}
           <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 sm:flex-row sm:items-center">
             <p className="text-sm text-slate-500">
               Please review your details before submitting.
@@ -557,8 +580,12 @@ export default function JobApplication() {
               disabled={submitting}
               className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-7 py-3.5 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <Send size={18} />
-              {submitting ? "Submitting..." : "Submit Application"}
+              {submitting ? (
+                <LoaderCircle size={18} className="animate-spin" />
+              ) : (
+                <Send size={18} />
+              )}
+              {submitting ? "Uploading & Submitting..." : "Submit Application"}
             </button>
           </div>
         </form>
@@ -573,14 +600,8 @@ function FormField({ label, error, children }) {
       <label className="mb-2 block text-sm font-semibold text-slate-700">
         {label}
       </label>
-
       {children}
-
-      {error && (
-        <p className="mt-2 text-xs text-red-500">
-          {error}
-        </p>
-      )}
+      {error && <p className="mt-2 text-xs text-red-500">{error}</p>}
     </div>
   );
 }
